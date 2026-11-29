@@ -67,4 +67,13 @@ O GitHub Actions instala o gVisor e roda os testes com `ARENA_REQUIRE_SANDBOX=tr
 
 - No Windows/Docker Desktop os testes de ataque rodam com runc (`ARENA_ALLOW_INSECURE_RUNTIME=true`). Isso prova as flags, mas não o gVisor. **A prova com gVisor é o CI.**
 - Comportamentos que podem diferir sob gVisor (errno de leitura só, `CapEff` em `/proc`, `pids-limit`) estão cobertos por teste. Se o CI falhar num deles, o teste está fazendo o seu trabalho.
+
+## Observado no CI com gVisor (29/11/2026)
+
+A primeira execução com gVisor expôs duas diferenças entre o Docker Desktop (runc) e o Linux com gVisor. Nenhuma das duas era falha de isolamento:
+
+1. **Gravar em `/app` → `EACCES (13)`, não `EROFS (30)`.** No Linux o kernel confere as permissões do arquivo antes da montagem, e os arquivos do job não são graváveis pelo uid 10001. São **dois bloqueios independentes**. O teste agora monta uma cópia com modo 0777 para provar o `:ro` sozinho (EROFS).
+2. **Fork bomb sob gVisor: o sandbox inteiro é encerrado após ~17 forks** (`CRASHED`), em vez de o `fork()` falhar com EAGAIN no 63º, como no runc. As tarefas do jogador vivem dentro do kernel do gVisor, e o `--pids-limit` do host conta as **threads do próprio gVisor**. O ataque é contido do mesmo jeito: o host segue normal e o job seguinte roda. O teste registra cada fork no stderr e exige menos de 64 em qualquer desfecho.
+
+**Consequência para os kits:** sob gVisor, um programa do jogador consegue bem menos que 64 processos. Isso não afeta o kit `api-tarefas` (a referência faz 26/26 com gVisor no CI). Um kit futuro que precise de `multiprocessing` ou de muitas threads terá de calibrar `pids` no `kit.yaml` e validar com gVisor.
 - O host do worker precisa de Docker com `runsc` registrado (checklist da Etapa 7).
