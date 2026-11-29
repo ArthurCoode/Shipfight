@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.arthurcoode.arena</groupId>
+    <artifactId>arena-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <!--
+    Só as migrações Flyway (src/main/resources/db/migration). A API aplica; o worker usa o
+    mesmo schema nos testes. Um único lugar para o banco, sem copiar SQL entre módulos.
+  -->
+  <artifactId>arena-schema</artifactId>
+  <name>Arena :: Schema</name>
+</project>
