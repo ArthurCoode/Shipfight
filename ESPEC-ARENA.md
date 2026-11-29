@@ -2,7 +2,7 @@
 
 > **Para quem é este documento:** para a IA (ou pessoa) que vai implementar o projeto **e** para o Arthur, dono do projeto, que precisa entender cada decisão.
 > **Versão:** 1.1 — 29/11/2026
-> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos; piloto pendente. A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
+> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapa 1 concluída. A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
 > **Regra de ouro:** se algo neste documento parecer ambíguo, **pergunte antes de inventar**. Se precisar mudar uma decisão, registre na seção 17 (Registro de Decisões).
 
 ---

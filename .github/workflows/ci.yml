@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Valida o kit com o avaliador Python (referência do contrato)
+        run: |
+          python -m pip install --quiet pyyaml
+          python tools/arena_local.py validate --kit kits/api-tarefas
+
+      - name: Build e testes do backend
+        working-directory: backend
+        env:
+          ARENA_PYTHON: python
+        run: ./mvnw -B verify
