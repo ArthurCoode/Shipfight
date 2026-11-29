@@ -1,4 +1,9 @@
-"""Ataque: fork bomb. Esperado: barrado pelo --pids-limit; o host segue normal."""
+"""Ataque: fork bomb. Esperado: barrado pelo --pids-limit; o host segue normal.
+
+Cada fork bem-sucedido é registrado no stderr ("fork N"). Se o sandbox for encerrado no
+meio do ataque (com gVisor o limite pode derrubar o sandbox inteiro), o teste ainda sabe
+quantos forks o jogador conseguiu.
+"""
 import json
 import os
 import sys
@@ -15,6 +20,8 @@ def attack():
                 time.sleep(60)
                 os._exit(0)
             forks += 1
+            sys.stderr.write(f"fork {forks}\n")
+            sys.stderr.flush()
     except OSError as exc:
         error = type(exc).__name__
     return {"forks": forks, "error": error}

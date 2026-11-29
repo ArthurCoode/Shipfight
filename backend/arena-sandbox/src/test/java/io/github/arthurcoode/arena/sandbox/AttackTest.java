@@ -7,6 +7,7 @@ import io.github.arthurcoode.arena.core.harness.CaseStatus;
 import io.github.arthurcoode.arena.core.harness.EvaluationResult;
 import io.github.arthurcoode.arena.core.harness.Harness;
 import io.github.arthurcoode.arena.core.harness.PlayerProcess;
+import io.github.arthurcoode.arena.core.harness.ProtocolFailure;
 import io.github.arthurcoode.arena.core.json.Json;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.KitLoader;
@@ -15,7 +16,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -55,13 +60,44 @@ class AttackTest {
         return SandboxTestSupport.launcher(SandboxTestSupport.attack(attack), "attack-" + attack + "-" + (++jobs));
     }
 
-    /** Sobe o programa, envia {"op": "attack"} e devolve o {@code data} da resposta. */
-    private JsonNode ask(String attack) throws Exception {
-        try (PlayerProcess process = launcher(attack).start(SandboxTestSupport.kitLimits().maxOutputBytes())) {
-            process.request(Json.MAPPER.createObjectNode().put("op", "reset"), deadline(15));
-            return process.request(Json.MAPPER.createObjectNode().put("op", "attack"), deadline(30))
-                    .response().get("data");
+    /**
+     * Resultado de uma tentativa de ataque: ou o programa respondeu ({@code data}), ou o processo
+     * quebrou ({@code failure}). Em ambos os casos o stderr fica disponível para diagnóstico.
+     */
+    private record Attempt(JsonNode data, CaseStatus failure, String stderr) {
+        @Override
+        public String toString() {
+            String tail = stderr.length() > 2000 ? "…" + stderr.substring(stderr.length() - 2000) : stderr;
+            return (data != null ? "respondeu " + data : "processo quebrou: " + failure)
+                    + "\n--- stderr ---\n" + tail;
         }
+    }
+
+    private Attempt attempt(String attack) {
+        return attempt(launcher(attack));
+    }
+
+    private Attempt attempt(DockerSandboxLauncher launcher) {
+        PlayerProcess process = launcher.start(SandboxTestSupport.kitLimits().maxOutputBytes());
+        JsonNode data = null;
+        CaseStatus failure = null;
+        try {
+            process.request(Json.MAPPER.createObjectNode().put("op", "reset"), deadline(15));
+            data = process.request(Json.MAPPER.createObjectNode().put("op", "attack"), deadline(30))
+                    .response().get("data");
+        } catch (ProtocolFailure e) {
+            failure = e.status();
+        } finally {
+            process.close(); // espera o processo terminar: depois disso o stderr está completo
+        }
+        return new Attempt(data, failure, process.stderrText());
+    }
+
+    /** Sobe o programa, envia {"op": "attack"} e devolve o {@code data}; falha mostrando o stderr. */
+    private JsonNode ask(String attack) {
+        Attempt attempt = attempt(attack);
+        assertThat(attempt.data()).as("o programa de ataque deveria responder: %s", attempt).isNotNull();
+        return attempt.data();
     }
 
     /** Roda {@code count} casos que mandam {"op": "attack"} e esperam ok. */
@@ -90,11 +126,33 @@ class AttackTest {
         assertThat(attack.durationMs()).isLessThan(7000);
     }
 
+    /**
+     * Dois desfechos aceitáveis, e em ambos o jogador fica abaixo do {@code --pids-limit}:
+     * <ul>
+     *   <li>runc: {@code fork()} falha com EAGAIN e o programa relata quantos conseguiu;</li>
+     *   <li>gVisor: as tarefas do jogador vivem dentro do kernel do gVisor, e o limite do host
+     *       conta as threads do próprio sandbox. Estourar o limite pode encerrar o sandbox
+     *       inteiro (CRASHED).</li>
+     * </ul>
+     * A contagem vem do stderr ("fork N"), então mesmo com o sandbox morto se sabe até onde o
+     * ataque chegou. Forks ilimitados (com o container caindo por outro motivo) reprovam o teste.
+     */
     @Test
-    void forkBombEBarradaPeloPidsLimitEOHostSegueNormal() throws Exception {
-        JsonNode data = ask("fork-bomb");
-        assertThat(data.get("forks").asInt()).isLessThan(SandboxTestSupport.kitLimits().pids());
-        assertThat(data.get("error").asText()).isNotEqualTo("null");
+    void forkBombEBarradaPeloPidsLimitEOHostSegueNormal() {
+        int pidsLimit = SandboxTestSupport.kitLimits().pids();
+        Attempt attempt = attempt("fork-bomb");
+        System.out.println("[fork-bomb] " + attempt);
+
+        int forks = attempt.data() != null
+                ? attempt.data().get("forks").asInt()
+                : (int) attempt.stderr().lines().filter(line -> line.startsWith("fork ")).count();
+        assertThat(forks).as("forks que o jogador conseguiu: %s", attempt).isLessThan(pidsLimit);
+        if (attempt.data() != null) {
+            assertThat(attempt.data().get("error").isNull()).as("fork() precisa ter falhado").isFalse();
+        } else {
+            assertThat(attempt.failure()).as("desfecho: %s", attempt).isEqualTo(CaseStatus.CRASHED);
+        }
+
         assertThat(DOCKER.available()).as("daemon do Docker continua respondendo").isTrue();
         assertThat(evaluate("no-flush", 1).passed()).as("um job novo roda normalmente").isEqualTo(1);
     }
@@ -133,11 +191,30 @@ class AttackTest {
         assertThat(leaked).as("variáveis do worker que vazaram para o container").isEmpty();
     }
 
+    /**
+     * Dois bloqueios independentes protegem {@code /app}: as permissões dos arquivos do job
+     * (o uid 10001 não é dono, então recebe EACCES) e o bind mount {@code :ro} (EROFS).
+     *
+     * <p>Aqui o programa é montado a partir de uma cópia com modo 0777: as permissões não
+     * bloqueiam nada, e se a gravação falhar com EROFS, foi o {@code :ro} sozinho que barrou.
+     * (No Linux o kernel confere as permissões antes da montagem; sem isso o teste veria EACCES
+     * e não provaria o {@code :ro}.)
+     */
     @Test
-    void naoGravaEmAppENaoExecutaNadaDeTmp() throws Exception {
-        JsonNode data = ask("filesystem");
+    void naoGravaEmAppENaoExecutaNadaDeTmp(@TempDir Path temp) throws Exception {
+        Path program = temp.resolve("filesystem");
+        Files.createDirectories(program);
+        Files.copy(SandboxTestSupport.attack("filesystem").resolve("main.py"), program.resolve("main.py"));
+        if (JobWorkspace.posixSupported()) {
+            Files.setPosixFilePermissions(program, PosixFilePermissions.fromString("rwxrwxrwx"));
+            Files.setPosixFilePermissions(program.resolve("main.py"), PosixFilePermissions.fromString("rw-rw-rw-"));
+        }
+
+        Attempt attempt = attempt(SandboxTestSupport.launcher(program, "attack-filesystem-" + (++jobs)));
+        JsonNode data = attempt.data();
+        assertThat(data).as("%s", attempt).isNotNull();
         assertThat(data.get("app_write").asText()).isEqualTo("blocked");
-        assertThat(data.get("app_errno").asInt()).as("EROFS: sistema de arquivos só leitura").isEqualTo(30);
+        assertThat(data.get("app_errno").asInt()).as("EROFS: o bind mount :ro barrou a gravação").isEqualTo(30);
         assertThat(data.get("tmp_write").asText()).isEqualTo("ok");
         assertThat(data.get("tmp_exec").asText()).startsWith("blocked");
     }
