@@ -53,7 +53,7 @@ jobs:
       # Em caso de falha, guarda a saída completa dos testes (inclui o stderr dos ataques).
       - name: Relatórios dos testes
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: surefire-reports
           path: backend/**/target/surefire-reports/

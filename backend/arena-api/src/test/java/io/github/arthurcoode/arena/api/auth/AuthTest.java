@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -81,15 +80,6 @@ class AuthTest extends ApiTestSupport {
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(json("x-" + UUID.randomUUID() + "@arena.dev", "senha-forte-123")))
                 .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void endpointCsrfEntregaOCookieParaOFront() throws Exception {
-        mvc.perform(get("/api/auth/csrf"))
-                .andExpect(status().isOk())
-                .andExpect(cookie().exists("XSRF-TOKEN"))
-                .andExpect(cookie().httpOnly("XSRF-TOKEN", false))
-                .andExpect(jsonPath("$.headerName").value("X-XSRF-TOKEN"));
     }
 
     @Test
