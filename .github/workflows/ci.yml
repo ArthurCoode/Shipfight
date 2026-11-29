@@ -26,8 +26,26 @@ jobs:
           python -m pip install --quiet pyyaml
           python tools/arena_local.py validate --kit kits/api-tarefas
 
-      - name: Build e testes do backend
+      # Etapa 2: os testes de ataque precisam rodar com gVisor de verdade (critério de aceite).
+      - name: Instala o gVisor (runsc) no Docker
+        run: |
+          set -eux
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" \
+            | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update
+          sudo apt-get install -y runsc
+          sudo runsc install
+          sudo systemctl restart docker
+          docker info --format '{{json .Runtimes}}'
+
+      - name: Constrói a imagem do sandbox
+        run: docker build -t arena-sandbox-python:3.12 sandbox/python
+
+      - name: Build e testes do backend (testes de ataque com gVisor obrigatório)
         working-directory: backend
         env:
           ARENA_PYTHON: python
+          ARENA_REQUIRE_SANDBOX: "true"
+          ARENA_REQUIRE_GVISOR: "true"
         run: ./mvnw -B verify

@@ -1,6 +1,6 @@
 # 0018 — Permissões do diretório do job, estrutura do zip e robustez do runner
 
-- **Status:** aceita (29/11/2026)
+- **Status:** aceita (29/11/2026). A seção "Permissões" foi **substituída pela ADR 0022** (base 0700, sem grupo).
 - **Data:** 29/11/2026
 - **Afeta:** ESPEC seções 8.3, 11.2, 11.3, 11.4
 

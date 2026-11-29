@@ -10,7 +10,7 @@ Especificação completa: [`ESPEC-ARENA.md`](ESPEC-ARENA.md). Decisões técnica
 |---|---|
 | **0 — Validação manual** | Kit e avaliador local prontos; **piloto com devs pendente** ([`docs/pilot.md`](docs/pilot.md)) |
 | **1 — Núcleo Java e CLI** | Concluída: `arena-core` + `arena-cli`, 88 testes ([ADR 0021](docs/decisions/0021-nucleo-java-bibliotecas-e-pontuacao-exata.md)) |
-| 2 — Runner isolado (gVisor) | Não iniciada |
+| **2 — Runner isolado (gVisor)** | Implementada: `arena-sandbox` + 11 testes de ataque ([ADR 0022](docs/decisions/0022-sandbox.md)). Passando com runc; **aceite com gVisor depende do CI** |
 | 3 — API, persistência e fila | Não iniciada |
 | 4 — Partida solo contra fantasma | Não iniciada |
 
@@ -23,8 +23,11 @@ arena/
 │   ├── decisions/          # ADRs
 │   └── pilot.md            # roteiro e registro do piloto
 ├── backend/                # Maven multi-módulo (Java 21)
-│   ├── arena-core/         # domínio puro: kit, harness, pontuação, máquina de estados
+│   ├── arena-core/         # domínio puro: kit, harness, pontuação, máquina de estados, validação de zip
+│   ├── arena-sandbox/      # runner Docker + gVisor e testes de ataque
 │   └── arena-cli/          # CLI: evaluate, score, validate
+├── sandbox/
+│   └── python/Dockerfile   # imagem do programa do jogador
 ├── kits/
 │   └── api-tarefas/        # kit inicial
 │       ├── kit.yaml        # metadados, limites e pesos das rodadas
@@ -48,17 +51,35 @@ cd backend
 
 Se o Python não estiver no PATH como `python` (Windows) ou `python3` (Linux/macOS), defina `ARENA_PYTHON`.
 
-O build gera `backend/arena-cli/target/arena-cli.jar`:
+O build gera `backend/arena-cli/target/arena-cli.jar`. As avaliações rodam **no sandbox** por padrão, então construa a imagem uma vez:
+
+```bash
+docker build -t arena-sandbox-python:3.12 sandbox/python
+```
 
 ```bash
 java -jar backend/arena-cli/target/arena-cli.jar validate --kit kits/api-tarefas
 java -jar backend/arena-cli/target/arena-cli.jar evaluate --kit kits/api-tarefas --round 3 \
-  --submission kits/api-tarefas/reference --trusted
-java -jar backend/arena-cli/target/arena-cli.jar score --kit kits/api-tarefas --trusted \
-  --round1 kits/api-tarefas/reference --round2 kits/api-tarefas/reference --round3 kits/api-tarefas/reference
+  --submission submissao.zip            # pasta ou .zip
+java -jar backend/arena-cli/target/arena-cli.jar score --kit kits/api-tarefas \
+  --round1 r1.zip --round2 r2.zip --round3 r3.zip
 ```
 
-`--trusted` é obrigatório em `evaluate` e `score`: até a Etapa 2 o Python roda **sem sandbox**, então só use com código seu ou do kit.
+- **Sem gVisor, o runner recusa rodar.** No Windows/macOS (Docker Desktop, sem gVisor), para desenvolvimento: `ARENA_ALLOW_INSECURE_RUNTIME=true` (PowerShell: `$env:ARENA_ALLOW_INSECURE_RUNTIME="true"`). Cada job mostra um aviso em vermelho. Nunca use em produção.
+- `--trusted` roda localmente, sem sandbox: só para código seu ou do kit.
+- Zips e pastas passam pela mesma validação (zip slip, zip bomb, symlink, extensões...). Uma recusa sai com código 3.
+
+### Testes de ataque (Etapa 2)
+
+`backend/arena-sandbox` roda cada ataque da seção 11.4 contra o Docker de verdade: laço infinito, fork bomb, 2 GB de memória, rede, segredos do host, escrita em `/app`, execução em `/tmp`, 100 MB no stdout, busca pelos testes ocultos e privilégios. A explicação de cada flag do `docker run` está na [ADR 0022](docs/decisions/0022-sandbox.md).
+
+```powershell
+# Windows, desenvolvimento (runc, sem gVisor):
+$env:ARENA_ALLOW_INSECURE_RUNTIME = "true"
+.\mvnw.cmd verify
+```
+
+Sem Docker, os testes de ataque são **pulados**. No CI, o GitHub Actions instala o gVisor e roda com `ARENA_REQUIRE_SANDBOX=true` e `ARENA_REQUIRE_GVISOR=true`: um ataque pulado ou sem gVisor vira **falha**.
 
 ### Organização do `arena-core`
 
@@ -71,6 +92,9 @@ java -jar backend/arena-cli/target/arena-cli.jar score --kit kits/api-tarefas --
 | `scoring` | `ScoreCalculator` (exato, uma única divisão HALF_UP), `TieBreaker` |
 | `match` | `MatchStatus`: máquina de estados imutável da partida |
 | `evaluation` | `SubmissionEvaluator`: o ponto de entrada que o CLI e o futuro worker usam |
+| `submission` | `SubmissionExtractor` (validação e extração do zip, seção 11.3), `DirectoryPackager` |
+
+E no `arena-sandbox`: `DockerSandboxLauncher` (o `docker run` com todas as flags), `SandboxRuntime` (trava do gVisor), `JobWorkspace` (pasta do job, apagada no fim), `OrphanReaper` e `DockerClient`.
 
 ### Critérios de aceite da Etapa 1
 

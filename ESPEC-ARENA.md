@@ -2,7 +2,7 @@
 
 > **Para quem é este documento:** para a IA (ou pessoa) que vai implementar o projeto **e** para o Arthur, dono do projeto, que precisa entender cada decisão.
 > **Versão:** 1.1 — 29/11/2026
-> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapa 1 concluída. A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
+> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapa 1 concluída; Etapa 2 implementada (testes de ataque passando com runc; validação com gVisor pendente da primeira execução do CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
 > **Regra de ouro:** se algo neste documento parecer ambíguo, **pergunte antes de inventar**. Se precisar mudar uma decisão, registre na seção 17 (Registro de Decisões).
 
 ---
@@ -209,7 +209,8 @@ arena/
 │   ├── pom.xml                 # pai multi-módulo
 │   ├── arena-core/             # domínio puro: pontuação, kit, protocolo, harness
 │   │                           # SEM Spring, SEM banco → fácil de testar
-│   ├── arena-cli/              # CLI de avaliação local (Etapa 1)
+│   ├── arena-sandbox/          # runner Docker + gVisor e testes de ataque (Etapa 2)
+│   ├── arena-cli/              # CLI de avaliação (Etapa 1; sandbox por padrão desde a Etapa 2)
 │   ├── arena-api/              # Spring Boot: REST, SSE, auth, partidas
 │   └── arena-worker/           # Spring Boot: consome a fila, chama o runner
 ├── sandbox/
@@ -508,7 +509,7 @@ docker run --rm -i \
 
 - O worker **nunca** monta o socket do Docker, credenciais, variáveis de ambiente da aplicação ou diretórios de outros jobs no container.
 - O worker roda no host com usuário próprio (`arena-worker`). O acesso dele ao daemon Docker **equivale a root**: é um risco aceito e documentado (ADR 0017), e a máquina do worker deve ser dedicada.
-- O diretório `/tmp/arena/<job_id>` pertence a `arena-worker:arena-sandbox` (grupo de sistema com **gid 10001**, do qual o `arena-worker` é membro), com modo `0750`; os arquivos têm modo `0640`. Assim o processo do sandbox (`10001:10001`) consegue ler, e outros usuários do host não. O diretório é **apagado** ao fim do job, com sucesso ou falha (ADR 0018).
+- A pasta-base `/tmp/arena` tem modo `0700` (só o usuário do worker atravessa). Dentro dela, `<job_id>` tem `0755` e os arquivos `0644`: o processo do sandbox (`10001`) lê pelo bind mount, e outros usuários do host não chegam lá. O diretório é **apagado** ao fim do job, com sucesso ou falha (ADR 0022, que substitui o esquema de grupo da ADR 0018).
 - Antes de extrair o zip: rejeitar caminhos com `..`, caminhos absolutos, nomes com `\`, symlinks e extensões fora de `allowed_extensions`; checar o tamanho **descompactado** (proteção contra zip bomb: limite de 1 MB descompactado).
 - **Estrutura do zip:** é obrigatório existir `main.py` na raiz **ou** dentro de uma única pasta raiz comum a todas as entradas. Nesse segundo caso, o prefixo é removido. Entradas de diretório são ignoradas. Os limites de arquivos e extensões valem depois da normalização.
 - Os testes ocultos **nunca** entram no container: o harness lê esses testes no worker e só envia os comandos.
@@ -517,7 +518,7 @@ docker run --rm -i \
 
 ### 11.4 Testes de ataque (obrigatórios antes de convidar usuários)
 
-Crie submissões maliciosas em `backend/arena-worker/src/test/resources/attacks/` e um teste automatizado para cada uma. Todas devem terminar com o caso falhando e **o host intacto**:
+Crie submissões maliciosas em `backend/arena-sandbox/src/test/resources/attacks/` (o módulo do runner, ADR 0022) e um teste automatizado para cada uma. Todas devem terminar com o caso falhando e **o host intacto**:
 
 | Ataque | Resultado esperado |
 |---|---|
@@ -971,6 +972,8 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 | 0018 | Grupo `arena-sandbox` (gid 10001), normalização do zip, pipes limitados, labels | Sandbox precisa ler os arquivos; robustez do runner |
 | 0019 | Contrato fechado do kit e semântica do harness | Precedência de erros, tipos, comparação e timeout sem ambiguidade |
 | 0020 | Prazo de avaliação da rodada, `CANCELLED`, cronômetro monotônico, fantasma por faixa | Partida nunca trava; cronômetro resiste à troca de relógio |
+| 0021 | Núcleo Java: Jackson + picocli, pontuação com divisão única, paridade com o Python | Determinismo verificável entre implementações |
+| 0022 | Runner Docker + gVisor (flag por flag), módulo `arena-sandbox`, pasta-base 0700 | Isolamento testado contra cada ataque da 11.4 |
 
 ### Decisões em aberto
 
