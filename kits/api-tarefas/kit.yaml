@@ -1,0 +1,33 @@
+id: api-tarefas
+version: 1.0.0              # semver; qualquer mudança em testes = nova versão
+title: "API de Tarefas"
+language: python
+runtime_image: arena-sandbox-python:3.12   # na produção, fixar por digest sha256
+entrypoint: ["python", "-u", "main.py"]   # -u: stdout sem buffer (ADR 0016)
+
+limits:
+  total_timeout_ms: 20000    # tempo máximo de toda a avaliação
+  case_timeout_ms: 2000      # tempo máximo por caso de teste (do reset à última resposta)
+  memory_mb: 256
+  cpus: 0.5
+  pids: 64
+  max_output_bytes: 65536    # por resposta
+  max_submission_bytes: 262144   # zip de até 256 KB
+  max_files: 20
+  allowed_extensions: [".py", ".md", ".txt"]
+
+rounds:
+  - number: 1
+    title: "Validação"
+    duration_seconds: 900    # 15 min
+    weight: 1.0
+  - number: 2
+    title: "Filtro por status"
+    duration_seconds: 900
+    weight: 1.0
+  - number: 3
+    title: "Robustez"
+    duration_seconds: 1200   # 20 min
+    weight: 1.5
+
+story_points: [2, 3, 5]      # informativo; NÃO entra na pontuação
