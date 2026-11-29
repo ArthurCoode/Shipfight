@@ -2,7 +2,7 @@
 
 > **Para quem é este documento:** para a IA (ou pessoa) que vai implementar o projeto **e** para o Arthur, dono do projeto, que precisa entender cada decisão.
 > **Versão:** 1.1 — 29/11/2026
-> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapa 1 concluída; Etapa 2 implementada (testes de ataque passando com runc; validação com gVisor pendente da primeira execução do CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
+> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas (Etapa 3 aguardando a primeira execução no CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
 > **Regra de ouro:** se algo neste documento parecer ambíguo, **pergunte antes de inventar**. Se precisar mudar uma decisão, registre na seção 17 (Registro de Decisões).
 
 ---
@@ -211,6 +211,7 @@ arena/
 │   │                           # SEM Spring, SEM banco → fácil de testar
 │   ├── arena-sandbox/          # runner Docker + gVisor e testes de ataque (Etapa 2)
 │   ├── arena-cli/              # CLI de avaliação (Etapa 1; sandbox por padrão desde a Etapa 2)
+│   ├── arena-schema/           # migrações Flyway (compartilhadas por API e worker; ADR 0024)
 │   ├── arena-api/              # Spring Boot: REST, SSE, auth, partidas
 │   └── arena-worker/           # Spring Boot: consome a fila, chama o runner
 ├── sandbox/
@@ -328,7 +329,7 @@ ou, em caso de erro de negócio:
 
 - `id` é ecoado para o harness casar pergunta e resposta.
 - Toda saída que **não** for JSON válido no stdout é tratada como resposta inválida.
-- `stderr` é capturado (limitado a 64 KB) e mostrado ao jogador como log. **Nunca** pontua.
+- `stderr` é capturado (limitado a 64 KB). **Nunca** pontua. É mostrado ao jogador **só nos testes públicos**; nas avaliações ocultas fica guardado para o organizador (ADR 0023: o stderr revelaria as entradas dos casos ocultos).
 - O comando especial `{"id": N, "op": "reset"}` deve zerar todo o estado em memória e responder `{"id": N, "ok": true}`.
 - Resposta com `id` diferente do esperado, ou linha vazia no stdout, é tratada como `INVALID_OUTPUT`.
 
@@ -582,7 +583,7 @@ Qualquer estado ativo ──abandono──▶ ABANDONED
 
 ## 13. Modelo de dados
 
-Migrações Flyway em `arena-api/src/main/resources/db/migration`. Esboço (ajuste os tipos se necessário, mas mantenha a semântica):
+Migrações Flyway em `arena-schema/src/main/resources/db/migration` (módulo compartilhado por API e worker; ADR 0024). Esboço (ajuste os tipos se necessário, mas mantenha a semântica):
 
 ```sql
 CREATE TABLE users (
@@ -974,10 +975,11 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 | 0020 | Prazo de avaliação da rodada, `CANCELLED`, cronômetro monotônico, fantasma por faixa | Partida nunca trava; cronômetro resiste à troca de relógio |
 | 0021 | Núcleo Java: Jackson + picocli, pontuação com divisão única, paridade com o Python | Determinismo verificável entre implementações |
 | 0022 | Runner Docker + gVisor (flag por flag), módulo `arena-sandbox`, pasta-base 0700 | Isolamento testado contra cada ataque da 11.4 |
+| 0023 | stderr dos ocultos não vai ao jogador; só nos testes públicos | Evita reconstruir os testes ocultos pelo log |
+| 0024 | API/worker/fila: módulo `arena-schema`, JPA + SQL explícito na fila, fencing, códigos HTTP da submissão | "Exatamente uma vez" e auditoria de LATE/REJECTED |
 
 ### Decisões em aberto
 
-- **stderr vaza as entradas dos testes ocultos.** A seção 8.1 mostra o stderr ao jogador. Mas um programa pode gravar no stderr cada comando que recebe e, em 10 submissões por rodada, o jogador descobre as entradas dos casos ocultos (não as saídas esperadas). Opções: mostrar o stderr só nos testes públicos ("teste rápido"); nas avaliações ocultas, mostrar só "seu programa encerrou com erro". Padrão provisório no avaliador local: o stderr dos ocultos só aparece com `--show-stderr`, para uso do organizador.
 - Quanto do código do adversário mostrar no resultado de um duelo (padrão atual: nenhum).
 - Se a rodada 3 deve, no futuro, avaliar os **testes escritos pelo jogador** (rodando-os contra implementações com bugs conhecidos).
 - Armazenar zips no banco (atual) ou em armazenamento de objetos (S3/MinIO) quando crescer.

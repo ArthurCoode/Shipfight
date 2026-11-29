@@ -10,8 +10,8 @@ Especificação completa: [`ESPEC-ARENA.md`](ESPEC-ARENA.md). Decisões técnica
 |---|---|
 | **0 — Validação manual** | Kit e avaliador local prontos; **piloto com devs pendente** ([`docs/pilot.md`](docs/pilot.md)) |
 | **1 — Núcleo Java e CLI** | Concluída: `arena-core` + `arena-cli`, 88 testes ([ADR 0021](docs/decisions/0021-nucleo-java-bibliotecas-e-pontuacao-exata.md)) |
-| **2 — Runner isolado (gVisor)** | Implementada: `arena-sandbox` + 11 testes de ataque ([ADR 0022](docs/decisions/0022-sandbox.md)). Passando com runc; **aceite com gVisor depende do CI** |
-| 3 — API, persistência e fila | Não iniciada |
+| **2 — Runner isolado (gVisor)** | Concluída: `arena-sandbox` + 11 testes de ataque passando **com gVisor no CI** ([ADR 0022](docs/decisions/0022-sandbox.md)) |
+| **3 — API, persistência e fila** | Concluída localmente: `arena-api` + `arena-worker` + Compose, fluxo de ponta a ponta verificado ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)); aguardando o CI |
 | 4 — Partida solo contra fantasma | Não iniciada |
 
 ## Estrutura
@@ -25,7 +25,11 @@ arena/
 ├── backend/                # Maven multi-módulo (Java 21)
 │   ├── arena-core/         # domínio puro: kit, harness, pontuação, máquina de estados, validação de zip
 │   ├── arena-sandbox/      # runner Docker + gVisor e testes de ataque
-│   └── arena-cli/          # CLI: evaluate, score, validate
+│   ├── arena-cli/          # CLI: evaluate, score, validate
+│   ├── arena-schema/       # migrações Flyway (PostgreSQL 16)
+│   ├── arena-api/          # Spring Boot: auth (sessão + CSRF), kits, partidas, submissões
+│   └── arena-worker/       # consome a fila (SKIP LOCKED) e avalia no sandbox
+├── docker-compose.yml      # PostgreSQL + API (o worker roda no host)
 ├── sandbox/
 │   └── python/Dockerfile   # imagem do programa do jogador
 ├── kits/
@@ -39,6 +43,73 @@ arena/
 └── tools/
     └── arena_local.py      # avaliador local (protótipo do harness)
 ```
+
+## Rodando a plataforma (Etapa 3)
+
+```
+Navegador/curl ──REST──▶ arena-api (Compose) ──▶ PostgreSQL (Compose) ◀── arena-worker (host) ──▶ sandbox Docker
+                 202 Accepted          submissão + job na mesma transação     SKIP LOCKED, fencing, NOTIFY
+```
+
+```bash
+# 1. Imagem do sandbox (uma vez) e build dos jars
+docker build -t arena-sandbox-python:3.12 sandbox/python
+cd backend && ./mvnw -DskipTests package && cd ..        # Windows: .\mvnw.cmd
+
+# 2. PostgreSQL + API
+docker compose up --build -d
+#    porta ocupada por outro projeto?  ARENA_DB_PORT=15432 ARENA_API_PORT=18080 docker compose up --build -d
+
+# 3. Worker no host (ele controla o Docker; ADR 0017)
+ARENA_KITS_DIR=kits java -jar backend/arena-worker/target/arena-worker.jar
+#    sem gVisor (Windows/macOS, só dev): ARENA_ALLOW_INSECURE_RUNTIME=true
+#    banco em outra porta:              ARENA_DB_URL=jdbc:postgresql://localhost:15432/arena
+```
+
+Fluxo de um jogador com `curl` (sessão em cookie e CSRF no header `X-XSRF-TOKEN`):
+
+```bash
+API=http://127.0.0.1:8080/api; J=cookies.txt
+xsrf() { grep XSRF-TOKEN $J | awk '{print $7}'; }
+curl -s -c $J -b $J $API/auth/csrf
+curl -s -c $J -b $J -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: application/json' \
+  -d '{"email":"eu@arena.dev","displayName":"Eu","password":"senha-forte-123"}' $API/auth/register
+curl -s -c $J -b $J -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: application/json' \
+  -d '{"email":"eu@arena.dev","password":"senha-forte-123"}' $API/auth/login
+curl -s -c $J -b $J -H "X-XSRF-TOKEN: $(xsrf)" -H 'Content-Type: application/json' \
+  -d '{"kitId":"api-tarefas","tier":"JUNIOR","mode":"SOLO_GHOST"}' $API/matches     # → {"matchId": ...}
+curl -s -c $J -b $J -H "X-XSRF-TOKEN: $(xsrf)" -X POST $API/matches/<id>/start
+curl -s -c $J -b $J -H "X-XSRF-TOKEN: $(xsrf)" -F "file=@solucao.zip" $API/matches/<id>/rounds/1/submissions   # 202
+curl -s -b $J $API/matches/<id>/rounds/1/submissions   # QUEUED → RUNNING → DONE 6/6
+```
+
+### Endpoints da Etapa 3
+
+| Método | Rota | |
+|---|---|---|
+| GET | `/api/auth/csrf` | entrega o cookie `XSRF-TOKEN` |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | sessão com cookie `HttpOnly` |
+| GET | `/api/me` | usuário logado |
+| GET | `/api/kits`, `/api/kits/{id}/starter.zip` | o starter **não** inclui testes (ADR 0015) |
+| POST | `/api/matches` | `{kitId, tier, mode: "SOLO_GHOST"}` → 201 |
+| POST | `/api/matches/{id}/start`, `/api/matches/{id}/abandon` | transições pela `MatchStatus` do core |
+| GET | `/api/matches/{id}` | snapshot com `serverTime` e o prazo da rodada |
+| GET | `/api/matches/{id}/rounds/{n}/spec`, `/public-tests` | 403 antes de a rodada começar |
+| POST | `/api/matches/{id}/rounds/{n}/submissions` | **202**; 409 LATE; 422 REJECTED; 429 limite |
+| GET | `/api/matches/{id}/rounds/{n}/submissions` | minhas submissões e resultados (sem stderr: ADR 0023) |
+
+Erros saem em Problem Details (RFC 7807), com a propriedade `code`. A tabela completa está na ADR 0024.
+
+### Critérios de aceite da Etapa 3
+
+| Critério | Teste |
+|---|---|
+| Submissão → job → resultado gravado | `SubmissionTest` (202 + job na mesma transação) e `SandboxEvaluationTest` (job → sandbox → resultado) |
+| 2 workers e 20 jobs: cada job **exatamente uma vez** | `JobQueueTest.doisWorkersE20JobsCadaJobEProcessadoExatamenteUmaVez` |
+| Worker morto no meio de um job → job retomado | `JobQueueTest.workerQueCaiNoMeioDoJobTemOJobRetomadoPorOutro` (com fencing) |
+| Submissão após o prazo → `409` e `LATE` | `SubmissionTest.submissaoDepoisDoPrazoResponde409EFicaGravadaComoLate` |
+
+Todos rodam com PostgreSQL 16 real via Testcontainers.
 
 ## Backend Java (Etapa 1)
 

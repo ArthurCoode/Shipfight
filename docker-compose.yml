@@ -1,0 +1,48 @@
+# Ambiente local: PostgreSQL + API.
+#
+#   docker compose up --build
+#
+# O WORKER NÃO está aqui: ele controla o Docker para subir os sandboxes, e por isso roda no
+# host (ADR 0017). Depois do compose:
+#
+#   java -jar backend/arena-worker/target/arena-worker.jar
+#
+# As portas ficam presas em 127.0.0.1: nada disso deve ficar exposto na rede.
+# Porta ocupada por outro projeto? ARENA_DB_PORT=15432 ARENA_API_PORT=18080 docker compose up
+# (e o worker com ARENA_DB_URL=jdbc:postgresql://localhost:15432/arena).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: arena
+      POSTGRES_USER: arena
+      POSTGRES_PASSWORD: arena
+    ports:
+      - "127.0.0.1:${ARENA_DB_PORT:-5432}:5432"   # o worker (no host) conecta aqui
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arena -d arena"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: arena-api/Dockerfile
+    environment:
+      ARENA_DB_URL: jdbc:postgresql://postgres:5432/arena
+      ARENA_DB_USER: arena
+      ARENA_DB_PASSWORD: arena
+      ARENA_KITS_DIR: /kits
+    volumes:
+      - ./kits:/kits:ro
+    ports:
+      - "127.0.0.1:${ARENA_API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
