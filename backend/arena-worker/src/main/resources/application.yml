@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: arena-worker
+  main:
+    web-application-type: none     # o worker não expõe HTTP
+  datasource:
+    url: ${ARENA_DB_URL:jdbc:postgresql://localhost:5432/arena}
+    username: ${ARENA_DB_USER:arena}
+    password: ${ARENA_DB_PASSWORD:arena}
+
+arena:
+  worker:
+    id: ${ARENA_WORKER_ID:}          # vazio = <hostname>-<pid>
+    concurrency: 2                   # jobs avaliados em paralelo (seção 13.1)
+    poll-interval: 500ms             # espera quando a fila está vazia
+    stale-after: 60s                 # RUNNING sem progresso há mais que isso = worker caiu (ADR 0020)
+    recovery-interval: 10s
+    max-attempts: 3
+    kits-dir: ${ARENA_KITS_DIR:kits}
