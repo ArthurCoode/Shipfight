@@ -1,0 +1,4 @@
+# Fim de linha LF em tudo. Sem isso, o Git no Windows pode converter para CRLF
+# e o hidden_tests_hash muda de máquina para máquina (quebra a reprodutibilidade).
+* text=auto eol=lf
+*.jsonl text eol=lf
