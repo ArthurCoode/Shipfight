@@ -1,0 +1,144 @@
+package io.github.arthurcoode.arena.api.submission;
+
+import io.github.arthurcoode.arena.api.ArenaProperties;
+import io.github.arthurcoode.arena.api.auth.ArenaUser;
+import io.github.arthurcoode.arena.api.error.ApiException;
+import io.github.arthurcoode.arena.api.kit.KitCatalog;
+import io.github.arthurcoode.arena.api.match.MatchEntity;
+import io.github.arthurcoode.arena.api.match.MatchPlayerEntity;
+import io.github.arthurcoode.arena.api.match.MatchPlayerRepository;
+import io.github.arthurcoode.arena.api.match.MatchRepository;
+import io.github.arthurcoode.arena.api.match.MatchRoundEntity;
+import io.github.arthurcoode.arena.api.match.MatchRoundRepository;
+import io.github.arthurcoode.arena.core.kit.Kit;
+import io.github.arthurcoode.arena.core.kit.TreeHash;
+import io.github.arthurcoode.arena.core.match.MatchState;
+import io.github.arthurcoode.arena.core.submission.SubmissionExtractor;
+import io.github.arthurcoode.arena.core.submission.SubmissionRejectedException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+/**
+ * Recebe uma submissão (seção 6.2, passos 1–3). Ordem das checagens:
+ * <ol>
+ *   <li>o usuário é jogador da partida (senão 404), com lock na linha dele;</li>
+ *   <li>a rodada já começou (senão 409, não grava);</li>
+ *   <li><b>prazo</b>, pelo relógio do servidor no recebimento: vencido → grava LATE, 409;</li>
+ *   <li>a rodada é a atual e a partida está ativa (senão 409, não grava);</li>
+ *   <li>limite de 10 tentativas na rodada (senão 429, não grava);</li>
+ *   <li>validação do zip, a mesma do runner (seção 11.3): inválido → grava REJECTED, 422;</li>
+ *   <li>grava ACCEPTED, cancela jobs pendentes anteriores e cria o job, <b>na mesma transação</b>.</li>
+ * </ol>
+ * A API responde 202 sem esperar a avaliação: quem avalia é o worker.
+ */
+@Service
+public class SubmissionService {
+
+    private static final List<SubmissionEntity.Status> COUNTED =
+            List.of(SubmissionEntity.Status.ACCEPTED, SubmissionEntity.Status.REJECTED);
+
+    private final MatchPlayerRepository players;
+    private final MatchRepository matches;
+    private final MatchRoundRepository rounds;
+    private final SubmissionRepository submissions;
+    private final KitCatalog catalog;
+    private final ArenaProperties properties;
+    private final SubmissionExtractor extractor = new SubmissionExtractor();
+
+    public SubmissionService(MatchPlayerRepository players, MatchRepository matches, MatchRoundRepository rounds,
+                             SubmissionRepository submissions, KitCatalog catalog, ArenaProperties properties) {
+        this.players = players;
+        this.matches = matches;
+        this.rounds = rounds;
+        this.submissions = submissions;
+        this.catalog = catalog;
+        this.properties = properties;
+    }
+
+    /**
+     * {@code noRollbackFor}: LATE e REJECTED respondem com erro, mas a linha PRECISA ficar
+     * gravada (auditoria). Sem isso, lançar a exceção desfaria o INSERT.
+     *
+     * @param receivedAt instante de recebimento pelo servidor (o relógio do cliente é ignorado)
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public long submit(ArenaUser user, UUID matchId, int round, byte[] content, Instant receivedAt) {
+        players.lockById(new MatchPlayerEntity.Id(matchId, user.id()))
+                .orElseThrow(() -> ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada"));
+        MatchEntity match = matches.findById(matchId)
+                .orElseThrow(() -> ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada"));
+        Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
+
+        MatchRoundEntity roundRow = rounds.findById(new MatchRoundEntity.Id(matchId, round))
+                .orElseThrow(() -> ApiException.conflict("ROUND_NOT_STARTED", "a rodada " + round + " não começou"));
+        String sha256 = TreeHash.sha256(content);
+
+        if (receivedAt.isAfter(roundRow.getEndsAt())) {
+            submissions.save(new SubmissionEntity(matchId, user.id(), round, SubmissionEntity.Status.LATE, null,
+                    sha256, content, receivedAt));
+            throw ApiException.conflict("SUBMISSION_LATE", "o prazo da rodada " + round + " terminou em "
+                    + roundRow.getEndsAt());
+        }
+        if (match.getState() != MatchState.ROUND_ACTIVE || match.getCurrentRound() == null
+                || match.getCurrentRound() != round) {
+            throw ApiException.conflict("ROUND_NOT_ACTIVE", "a rodada " + round + " não está aberta para submissões");
+        }
+        long attempts = submissions.countByMatchIdAndUserIdAndRoundNumberAndStatusIn(matchId, user.id(), round, COUNTED);
+        if (attempts >= properties.maxSubmissionsPerRound()) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "SUBMISSION_LIMIT",
+                    "limite de " + properties.maxSubmissionsPerRound() + " submissões nesta rodada");
+        }
+
+        try {
+            validate(content, kit);
+        } catch (SubmissionRejectedException rejected) {
+            submissions.save(new SubmissionEntity(matchId, user.id(), round, SubmissionEntity.Status.REJECTED,
+                    rejected.code(), sha256, content, receivedAt));
+            ApiException error = new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "SUBMISSION_REJECTED",
+                    rejected.getMessage());
+            throw error;
+        }
+
+        SubmissionEntity accepted = submissions.save(new SubmissionEntity(matchId, user.id(), round,
+                SubmissionEntity.Status.ACCEPTED, null, sha256, content, receivedAt));
+        submissions.flush();
+        submissions.cancelPendingJobs(matchId, user.id(), round, accepted.getId(), receivedAt);
+        submissions.enqueue(accepted.getId(), receivedAt);
+        return accepted.getId();
+    }
+
+    /** Extrai numa pasta temporária só para validar; nada é executado aqui. */
+    private void validate(byte[] content, Kit kit) {
+        Path temp = null;
+        try {
+            temp = Files.createTempDirectory("arena-validate-");
+            extractor.extract(content, kit.limits(), temp.resolve("submission"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            deleteQuietly(temp);
+        }
+    }
+
+    private static void deleteQuietly(Path root) {
+        if (root == null) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+        } catch (IOException ignored) {
+            // pasta temporária: o sistema limpa depois
+        }
+    }
+}

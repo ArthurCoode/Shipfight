@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: arena-api
+  datasource:
+    url: ${ARENA_DB_URL:jdbc:postgresql://localhost:5432/arena}
+    username: ${ARENA_DB_USER:arena}
+    password: ${ARENA_DB_PASSWORD:arena}
+  jpa:
+    open-in-view: false          # sem consultas escondidas na renderização da resposta
+    hibernate:
+      ddl-auto: none             # o schema é do Flyway, nunca do Hibernate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true                # a API é a dona das migrações (o worker não migra)
+  servlet:
+    multipart:
+      # Acima do limite do kit (256 KB) de propósito: zips até aqui chegam ao validador e
+      # ficam registrados como REJECTED/TOO_LARGE; acima disso nem são lidos (413).
+      max-file-size: 512KB
+      max-request-size: 600KB
+
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${ARENA_SECURE_COOKIES:false}   # true em produção (HTTPS)
+      timeout: 4h
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+arena:
+  kits-dir: ${ARENA_KITS_DIR:kits}
+  max-submissions-per-round: 10
