@@ -1,8 +1,12 @@
 package io.github.arthurcoode.arena.cli;
 
+import io.github.arthurcoode.arena.core.ArenaException;
 import io.github.arthurcoode.arena.core.harness.LocalProcessLauncher;
+import io.github.arthurcoode.arena.sandbox.DockerClient;
+import io.github.arthurcoode.arena.sandbox.SandboxRuntime;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -10,6 +14,8 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -51,11 +57,37 @@ class ArenaCliTest {
     }
 
     @Test
-    void evaluateSemTrustedERecusado() {
-        Run run = run("evaluate", "--kit", kit.toString(), "--round", "1",
+    void zipMaliciosoERecusadoAntesDeRodar(@TempDir Path temp) throws Exception {
+        Path zip = temp.resolve("evil.zip");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
+            out.putNextEntry(new ZipEntry("main.py"));
+            out.closeEntry();
+            out.putNextEntry(new ZipEntry("../../evil.py"));
+            out.write("x = 1".getBytes());
+            out.closeEntry();
+        }
+        Run run = run("evaluate", "--kit", kit.toString(), "--round", "1", "--submission", zip.toString());
+        assertThat(run.exitCode()).isEqualTo(ArenaCli.EXIT_REJECTED);
+        assertThat(run.err()).startsWith("submissão rejeitada: INVALID_PATH");
+    }
+
+    @Test
+    void evaluatePorPadraoRodaNoSandbox() {
+        DockerClient docker = new DockerClient();
+        assumeTrue(docker.available(), "Docker indisponível");
+        try {
+            SandboxRuntime.detect(docker, System.getenv());
+        } catch (ArenaException e) {
+            assumeTrue(false, e.getMessage());
+        }
+        assumeTrue(docker.imageExists("arena-sandbox-python:3.12"), "imagem do sandbox não construída");
+
+        Run run = run("evaluate", "--kit", kit.toString(), "--round", "3",
                 "--submission", kit.resolve("reference").toString());
-        assertThat(run.exitCode()).isEqualTo(ArenaCli.EXIT_USAGE);
-        assertThat(run.err()).contains("sem sandbox").contains("--trusted");
+        assertThat(run.exitCode()).isZero();
+        assertThat(run.out())
+                .contains("Aprovados: 26/26")
+                .contains("runtime: docker arena-sandbox-python:3.12");
     }
 
     @Test

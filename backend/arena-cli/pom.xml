@@ -19,6 +19,10 @@
       <artifactId>arena-core</artifactId>
     </dependency>
     <dependency>
+      <groupId>io.github.arthurcoode.arena</groupId>
+      <artifactId>arena-sandbox</artifactId>
+    </dependency>
+    <dependency>
       <groupId>info.picocli</groupId>
       <artifactId>picocli</artifactId>
     </dependency>

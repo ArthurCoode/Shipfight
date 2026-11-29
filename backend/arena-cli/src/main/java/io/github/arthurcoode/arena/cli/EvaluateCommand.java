@@ -1,10 +1,8 @@
 package io.github.arthurcoode.arena.cli;
 
-import io.github.arthurcoode.arena.core.evaluation.SubmissionEvaluator;
 import io.github.arthurcoode.arena.core.evaluation.SubmissionEvaluator.RoundEvaluation;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.KitLoader;
-import io.github.arthurcoode.arena.core.kit.TreeHash;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -14,7 +12,7 @@ import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
 
-/** {@code arena evaluate --kit kits/api-tarefas --round 3 --submission ./minha-solucao --trusted} */
+/** {@code arena evaluate --kit kits/api-tarefas --round 3 --submission ./minha-solucao.zip} (roda no sandbox) */
 @Command(name = "evaluate", mixinStandardHelpOptions = true,
         description = "Avalia uma submissão contra os testes ocultos da rodada (cumulativo 1..N).")
 final class EvaluateCommand implements Callable<Integer> {
@@ -28,7 +26,7 @@ final class EvaluateCommand implements Callable<Integer> {
     @Option(names = "--round", required = true, description = "Número da rodada.")
     int round;
 
-    @Option(names = "--submission", required = true, description = "Pasta com o main.py da submissão.")
+    @Option(names = "--submission", required = true, description = "Pasta ou .zip da submissão.")
     Path submission;
 
     @Option(names = "--show-stderr", description = "Mostra o stderr do programa (só para o organizador).")
@@ -39,12 +37,11 @@ final class EvaluateCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        runtime.requireTrusted();
         Kit kit = KitLoader.load(kitDir);
-        RoundEvaluation evaluation = new SubmissionEvaluator()
-                .evaluate(kit, round, runtime.launcher(kit, submission));
-
         PrintWriter out = spec.commandLine().getOut();
+        RuntimeOptions.Evaluation run = runtime.evaluate(kit, round, submission, spec.commandLine().getErr());
+        RoundEvaluation evaluation = run.result();
+
         out.printf("%nRodada %d — testes ocultos das rodadas 1..%d%n%n", round, round);
         Output.printResults(out, evaluation.result().cases());
         out.printf("%n  Aprovados: %d/%d%n", evaluation.score().passed(), evaluation.score().total());
@@ -52,7 +49,7 @@ final class EvaluateCommand implements Callable<Integer> {
                 displayWeight(kit.round(round).weight()));
         out.printf("  kit: %s %s | harness: %s%n", kit.id(), evaluation.kitVersion(), evaluation.harnessVersion());
         out.printf("  hidden_tests_hash: %s%n", evaluation.hiddenTestsHash());
-        out.printf("  submission_sha256: %s%n", TreeHash.sha256(submission));
+        out.printf("  submission_sha256: %s%n", run.submissionSha256());
         out.printf("  runtime: %s%n", evaluation.runtime());
         String stderr = evaluation.result().stderr();
         if (showStderr && !stderr.isBlank()) {

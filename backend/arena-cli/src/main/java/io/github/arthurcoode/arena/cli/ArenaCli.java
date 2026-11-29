@@ -1,6 +1,7 @@
 package io.github.arthurcoode.arena.cli;
 
 import io.github.arthurcoode.arena.core.ArenaException;
+import io.github.arthurcoode.arena.core.submission.SubmissionRejectedException;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 
@@ -17,11 +18,13 @@ import java.nio.charset.StandardCharsets;
 @Command(name = "arena",
         mixinStandardHelpOptions = true,
         version = "arena-cli 0.1.0",
-        description = "Avaliador local da Arena (Etapa 1).",
+        description = "Avaliador da Arena: roda submissões no sandbox (Docker + gVisor).",
         subcommands = {EvaluateCommand.class, ScoreCommand.class, ValidateCommand.class})
 public final class ArenaCli implements Runnable {
 
     public static final int EXIT_USAGE = 2;
+    /** Mesmo código do avaliador Python para submissão recusada. */
+    public static final int EXIT_REJECTED = 3;
 
     @CommandLine.Spec
     CommandLine.Model.CommandSpec spec;
@@ -34,6 +37,10 @@ public final class ArenaCli implements Runnable {
     public static CommandLine commandLine() {
         CommandLine commandLine = new CommandLine(new ArenaCli());
         commandLine.setExecutionExceptionHandler((exception, cmd, parseResult) -> {
+            if (exception instanceof SubmissionRejectedException) {
+                cmd.getErr().println("submissão rejeitada: " + exception.getMessage());
+                return EXIT_REJECTED;
+            }
             if (exception instanceof ArenaException) {
                 cmd.getErr().println("erro: " + exception.getMessage());
                 return EXIT_USAGE;

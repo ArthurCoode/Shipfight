@@ -1,6 +1,5 @@
 package io.github.arthurcoode.arena.cli;
 
-import io.github.arthurcoode.arena.core.evaluation.SubmissionEvaluator;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.KitLoader;
 import io.github.arthurcoode.arena.core.kit.KitRound;
@@ -30,13 +29,13 @@ final class ScoreCommand implements Callable<Integer> {
     @Option(names = "--kit", required = true, description = "Pasta do kit.")
     Path kitDir;
 
-    @Option(names = "--round1", description = "Submissão da rodada 1 (pasta).")
+    @Option(names = "--round1", description = "Submissão da rodada 1 (pasta ou .zip).")
     Path round1;
 
-    @Option(names = "--round2", description = "Submissão da rodada 2 (pasta).")
+    @Option(names = "--round2", description = "Submissão da rodada 2 (pasta ou .zip).")
     Path round2;
 
-    @Option(names = "--round3", description = "Submissão da rodada 3 (pasta).")
+    @Option(names = "--round3", description = "Submissão da rodada 3 (pasta ou .zip).")
     Path round3;
 
     @Mixin
@@ -44,14 +43,12 @@ final class ScoreCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        runtime.requireTrusted();
         Kit kit = KitLoader.load(kitDir);
         Map<Integer, Path> programs = new HashMap<>();
         if (round1 != null) programs.put(1, round1);
         if (round2 != null) programs.put(2, round2);
         if (round3 != null) programs.put(3, round3);
 
-        SubmissionEvaluator evaluator = new SubmissionEvaluator();
         PrintWriter out = spec.commandLine().getOut();
         List<RoundScore> scores = new ArrayList<>();
         out.println();
@@ -62,7 +59,8 @@ final class ScoreCommand implements Callable<Integer> {
                 out.printf("  Rodada %d: sem submissão válida → 0.00%n", round.number());
                 continue;
             }
-            RoundScore score = evaluator.evaluate(kit, round.number(), runtime.launcher(kit, program)).score();
+            RoundScore score = runtime.evaluate(kit, round.number(), program, spec.commandLine().getErr())
+                    .result().score();
             scores.add(score);
             out.printf("  Rodada %d: %d/%d → %s%n", round.number(), score.passed(), score.total(),
                     score.displayPoints());
