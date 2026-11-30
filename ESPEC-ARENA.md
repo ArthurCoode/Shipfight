@@ -2,7 +2,7 @@
 
 > **Para quem é este documento:** para a IA (ou pessoa) que vai implementar o projeto **e** para o Arthur, dono do projeto, que precisa entender cada decisão.
 > **Versão:** 1.1 — 29/11/2026
-> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 implementada (falta o GIF e a execução no CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
+> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 aceita no CI (falta só o GIF); Etapa 5 implementada (aguardando o CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
 > **Regra de ouro:** se algo neste documento parecer ambíguo, **pergunte antes de inventar**. Se precisar mudar uma decisão, registre na seção 17 (Registro de Decisões).
 
 ---
@@ -849,7 +849,7 @@ Gerado por **regras + templates** no backend, a partir dos `test_case_results`. 
 | `CRASHED` com stderr | "Seu programa encerrou com erro. Trecho do log: …" |
 | 100% | "Todos os casos ocultos da rodada passaram." |
 
-Cada kit pode ter `hints.yaml` mapeando o nome do caso para uma dica por categoria (ex.: `rejeita_titulo_so_espacos` → "Lembre de considerar strings só com espaços."). As dicas nunca revelam a saída esperada exata.
+Cada kit pode ter `hints.yaml` (implementado; ADR 0026) mapeando o nome do caso para uma dica por categoria (ex.: `rejeita_titulo_so_espacos` → "Lembre de considerar strings só com espaços."). As dicas nunca revelam a saída esperada exata.
 
 ---
 
@@ -978,6 +978,7 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 | 0023 | stderr dos ocultos não vai ao jogador; só nos testes públicos | Evita reconstruir os testes ocultos pelo log |
 | 0024 | API/worker/fila: módulo `arena-schema`, JPA + SQL explícito na fila, fencing, códigos HTTP da submissão | "Exatamente uma vez" e auditoria de LATE/REJECTED |
 | 0025 | Agendador idempotente, placar congelado no fechamento, fantasmas sintéticos/reais, SSE após commit, cronômetro monotônico | Partida jogável e placar imutável |
+| 0026 | Feedback por regras com entrada restrita (nome+status), `hints.yaml`, métricas da 14.5 e painel Grafana opcional | Explicar a falha sem revelar os testes |
 
 ### Decisões em aberto
 

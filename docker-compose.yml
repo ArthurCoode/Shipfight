@@ -46,5 +46,37 @@ services:
       postgres:
         condition: service_healthy
 
+  # ---------- Observabilidade (opcional, Etapa 5) ----------
+  #   docker compose --profile observabilidade up -d
+  #   Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (painel "Arena", sem login)
+  #   Portas ocupadas? ARENA_PROMETHEUS_PORT / ARENA_GRAFANA_PORT
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    profiles: ["observabilidade"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # o worker roda no host
+    ports:
+      - "127.0.0.1:${ARENA_PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      - api
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    profiles: ["observabilidade"]
+    environment:
+      # Só para uso local: painel aberto, somente leitura, sem tela de login.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${ARENA_GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:

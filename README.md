@@ -12,7 +12,8 @@ Especificação completa: [`ESPEC-ARENA.md`](ESPEC-ARENA.md). Decisões técnica
 | **1 — Núcleo Java e CLI** | Concluída: `arena-core` + `arena-cli`, 88 testes ([ADR 0021](docs/decisions/0021-nucleo-java-bibliotecas-e-pontuacao-exata.md)) |
 | **2 — Runner isolado (gVisor)** | Concluída: `arena-sandbox` + 11 testes de ataque passando **com gVisor no CI** ([ADR 0022](docs/decisions/0022-sandbox.md)) |
 | **3 — API, persistência e fila** | Concluída: `arena-api` + `arena-worker` + Compose; critérios de aceite passando no CI ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)) |
-| **4 — Partida solo contra fantasma** | Implementada: agendador, placar, fantasmas, SSE e frontend Vue; partida completa verificada de ponta a ponta ([ADR 0025](docs/decisions/0025-partida-solo-tempo-real-e-frontend.md)). **Falta o GIF** e o CI |
+| **4 — Partida solo contra fantasma** | Concluída e passando no CI: agendador, placar, fantasmas, SSE e frontend Vue ([ADR 0025](docs/decisions/0025-partida-solo-tempo-real-e-frontend.md)). **Falta só o GIF** (gravação manual) |
+| **5 — Feedback e observabilidade** | Implementada: feedback por regras + `hints.yaml`, métricas da seção 14.5 e painel Grafana ([ADR 0026](docs/decisions/0026-feedback-por-regras-e-observabilidade.md)); aguardando o CI |
 
 ## Estrutura
 
@@ -30,7 +31,8 @@ arena/
 │   ├── arena-api/          # Spring Boot: auth (sessão + CSRF), kits, partidas, submissões
 │   └── arena-worker/       # consome a fila (SKIP LOCKED) e avalia no sandbox
 ├── frontend/               # Vue 3 + TypeScript + Vite + Pinia
-├── docker-compose.yml      # PostgreSQL + API (o worker roda no host)
+├── docker-compose.yml      # PostgreSQL + API (o worker roda no host); perfil "observabilidade"
+├── observability/          # Prometheus + Grafana (painel provisionado)
 ├── sandbox/
 │   └── python/Dockerfile   # imagem do programa do jogador
 ├── kits/
@@ -44,6 +46,38 @@ arena/
 └── tools/
     └── arena_local.py      # avaliador local (protótipo do harness)
 ```
+
+## Feedback e observabilidade (Etapa 5)
+
+**Feedback por regras** (seção 15), gerado pelo `FeedbackEngine` do `arena-core`: determinístico, sem IA, e sem nunca revelar o conteúdo dos testes ocultos. O motor só recebe nome, rodada e status de cada caso.
+
+| Situação | Mensagem |
+|---|---|
+| Todos passaram | "Todos os casos ocultos da rodada passaram." |
+| Regressão | "O caso `r1_x`, da rodada 1, passava antes e agora falha: sua mudança quebrou um comportamento anterior." |
+| TIMEOUT | "O caso `x` excedeu 2000 ms. Verifique laços sem condição de saída." |
+| INVALID_OUTPUT | "Seu programa imprimiu algo que não é JSON no stdout. Use stderr para logs." |
+| CRASHED | "Seu programa encerrou com erro." (trecho do log só nos testes **públicos**, ADR 0023) |
+| FAILED com dica | "Dica para `x`: …" (de `kits/<kit>/hints.yaml`) |
+
+Aparece na tela da partida (última submissão), no resultado final por rodada e no `arena evaluate`.
+
+**Métricas** (seção 14.5) em `/actuator/prometheus`:
+- **API** (`:8080`): `arena_queue_pending`, `arena_rounds_evaluation_timeout_total`;
+- **worker** (`127.0.0.1:8081`): `arena_queue_wait_seconds`, `arena_evaluation_duration_seconds`, `arena_evaluations_total{outcome}`, `arena_case_results_total{status}`.
+
+**Painel** (opcional):
+
+```bash
+docker compose --profile observabilidade up -d
+# Prometheus: http://localhost:9090 · Grafana: http://localhost:3000 → pasta "Arena" (sem login, só leitura)
+# Portas ocupadas? ARENA_PROMETHEUS_PORT=19090 ARENA_GRAFANA_PORT=13000
+```
+
+| Critério de aceite | Teste |
+|---|---|
+| Cada categoria de falha gera a mensagem correta | `FeedbackEngineTest` (12 testes), `MatchFlowTest.feedbackApontaRegressaoEDicaSemRevelarOEsperado` |
+| Métricas visíveis em `/actuator/prometheus` | `MetricsEndpointTest` (API) e `WorkerMetricsTest` (texto exportado do worker); verificado também com Prometheus + Grafana reais |
 
 ## Jogando (Etapa 4)
 

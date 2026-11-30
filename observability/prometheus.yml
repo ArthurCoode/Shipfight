@@ -1,0 +1,17 @@
+# Coleta as métricas da seção 14.5 (docker compose --profile observabilidade up -d).
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: arena-api
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api:8080"]
+
+  # O worker roda no HOST (ADR 0017). No Docker Desktop (Windows/macOS), host.docker.internal
+  # alcança o 127.0.0.1 do host. No Linux, suba o worker com ARENA_WORKER_METRICS_ADDRESS=0.0.0.0
+  # (e proteja a porta 8081 com firewall).
+  - job_name: arena-worker
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8081"]
