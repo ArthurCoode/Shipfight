@@ -110,6 +110,24 @@ class MatchFlowTest extends ApiTestSupport {
         }
     }
 
+    /** Como {@link #completeEvaluation}, mas com nomes/rodadas/status de caso escolhidos: {nome, rodada, status}. */
+    private void completeWithCases(long submissionId, int round, String[]... cases) {
+        Long job = jdbc.queryForObject("SELECT id FROM evaluation_jobs WHERE submission_id = ?", Long.class, submissionId);
+        jdbc.update("UPDATE evaluation_jobs SET status = 'DONE', attempts = 1, finished_at = ? WHERE id = ?",
+                Timestamp.from(clock.instant()), job);
+        int passed = (int) java.util.Arrays.stream(cases).filter(c -> c[2].equals("PASSED")).count();
+        Long result = jdbc.queryForObject("""
+                INSERT INTO evaluation_results (job_id, passed, total, score, duration_ms, kit_version,
+                  hidden_tests_hash, runtime_image, harness_version, submission_sha256)
+                VALUES (?, ?, ?, ?, 1, '1.0.0', ?, 'img', '0.1.0', ?) RETURNING id
+                """, Long.class, job, passed, cases.length,
+                new RoundScore(round, WEIGHTS[round - 1], passed, cases.length).displayPoints(), "a".repeat(64), "0".repeat(64));
+        for (int i = 0; i < cases.length; i++) {
+            jdbc.update("INSERT INTO test_case_results (result_id, position, case_name, case_round, status, duration_ms) "
+                    + "VALUES (?, ?, ?, ?, ?, 1)", result, i, cases[i][0], Integer.parseInt(cases[i][1]), cases[i][2]);
+        }
+    }
+
     private JsonNode snapshot(UUID match) throws Exception {
         return json.readTree(mvc.perform(get("/api/matches/{id}", match).with(user(player)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -217,14 +235,14 @@ class MatchFlowTest extends ApiTestSupport {
         UUID match = newMatch("SENIOR");
         clock.advance(Duration.ofSeconds(30));
         long submission = submit(match, 1);
-        double timeoutsBefore = meters.counter("arena_rounds_evaluation_timeout_total").count();
+        double timeoutsBefore = meters.counter("arena_rounds_evaluation_timeout").count();
 
         advanceAndTick(Duration.ofSeconds(870));               // prazo
         advanceAndTick(Duration.ofSeconds(119));               // ainda dentro dos 120 s de avaliação
         assertThat(state(match)).isEqualTo("ROUND_EVALUATING(1)");
         advanceAndTick(Duration.ofSeconds(1));                 // ends_at + 120 s: fecha mesmo sem resultado
         assertThat(state(match)).isEqualTo("ROUND_ACTIVE(2)");
-        assertThat(meters.counter("arena_rounds_evaluation_timeout_total").count()).isEqualTo(timeoutsBefore + 1);
+        assertThat(meters.counter("arena_rounds_evaluation_timeout").count()).isEqualTo(timeoutsBefore + 1);
 
         clock.advance(Duration.ofSeconds(5));
         completeEvaluation(submission, 1, 6, 6);               // o worker termina DEPOIS do fechamento
@@ -274,6 +292,55 @@ class MatchFlowTest extends ApiTestSupport {
         assertThat(state(match)).isEqualTo("ROUND_ACTIVE(2)");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM match_rounds WHERE match_id = ?", Integer.class, match))
                 .isEqualTo(2);
+    }
+
+    // ---------- feedback (Etapa 5) ----------
+
+    /**
+     * Regressão = caso que passava na avaliação que VALEU na rodada anterior e falha agora. Aparece
+     * na lista de submissões da rodada e no resultado final, junto com as dicas do hints.yaml.
+     */
+    @Test
+    void feedbackApontaRegressaoEDicaSemRevelarOEsperado() throws Exception {
+        UUID match = newMatch("JUNIOR");
+        clock.advance(Duration.ofSeconds(30));
+        long first = submit(match, 1);
+        completeWithCases(first, 1, new String[] {"r1_rejeita_titulo_vazio", "1", "PASSED"},
+                new String[] {"r1_rejeita_titulo_so_espacos", "1", "PASSED"});
+        advanceAndTick(Duration.ofSeconds(870));
+        advanceAndTick(Duration.ofSeconds(10));
+        assertThat(state(match)).isEqualTo("ROUND_ACTIVE(2)");
+
+        clock.advance(Duration.ofSeconds(30));
+        long second = submit(match, 2);
+        completeWithCases(second, 2, new String[] {"r1_rejeita_titulo_vazio", "1", "PASSED"},
+                new String[] {"r1_rejeita_titulo_so_espacos", "1", "FAILED"},
+                new String[] {"r2_filtra_por_done", "2", "FAILED"},
+                new String[] {"r2_filtro_sem_resultado", "2", "TIMEOUT"});
+
+        JsonNode submissions = json.readTree(mvc.perform(get("/api/matches/{id}/rounds/2/submissions", match)
+                .with(user(player))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode feedback = submissions.get(0).get("evaluation").get("feedback");
+        assertThat(feedback).extracting(m -> m.get("type").asText())
+                .containsExactly("REGRESSION", "TIMEOUT", "HINT");
+        assertThat(feedback.get(0).get("caseName").asText()).isEqualTo("r1_rejeita_titulo_so_espacos");
+        assertThat(feedback.get(1).get("text").asText())
+                .isEqualTo("O caso `r2_filtro_sem_resultado` excedeu 2000 ms. Verifique laços sem condição de saída.");
+        assertThat(feedback.get(2).get("text").asText())
+                .isEqualTo("Dica para `r2_filtra_por_done`: Confira se o filtro compara o status exato de cada tarefa.");
+
+        // Termina a partida e confere o mesmo feedback no resultado final.
+        advanceAndTick(Duration.ofSeconds(870));
+        advanceAndTick(Duration.ofSeconds(10));
+        advanceAndTick(Duration.ofSeconds(1200));
+        advanceAndTick(Duration.ofSeconds(10));
+        JsonNode result = json.readTree(mvc.perform(get("/api/matches/{id}/result", match).with(user(player)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(result.get("rounds").get(0).get("feedback")).extracting(m -> m.get("type").asText())
+                .containsExactly("ALL_PASSED");
+        assertThat(result.get("rounds").get(1).get("feedback")).extracting(m -> m.get("type").asText())
+                .containsExactly("REGRESSION", "TIMEOUT", "HINT");
+        assertThat(result.get("rounds").get(2).get("feedback")).as("rodada sem submissão: sem mensagens").isEmpty();
     }
 
     @Test

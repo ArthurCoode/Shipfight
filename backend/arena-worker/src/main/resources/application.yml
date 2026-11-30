@@ -1,12 +1,22 @@
 spring:
   application:
     name: arena-worker
-  main:
-    web-application-type: none     # o worker não expõe HTTP
   datasource:
     url: ${ARENA_DB_URL:jdbc:postgresql://localhost:5432/arena}
     username: ${ARENA_DB_USER:arena}
     password: ${ARENA_DB_PASSWORD:arena}
+
+# HTTP só para métricas e health (nenhuma API). Preso em 127.0.0.1: o worker controla o Docker
+# e não deve aceitar conexões de fora. Prometheus num container no Linux? ARENA_WORKER_METRICS_ADDRESS.
+server:
+  port: ${ARENA_WORKER_METRICS_PORT:8081}
+  address: ${ARENA_WORKER_METRICS_ADDRESS:127.0.0.1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
 
 arena:
   worker:

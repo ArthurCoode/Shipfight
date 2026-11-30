@@ -1,5 +1,9 @@
 package io.github.arthurcoode.arena.api.submission;
 
+import io.github.arthurcoode.arena.api.feedback.FeedbackService;
+import io.github.arthurcoode.arena.core.feedback.CaseOutcome;
+import io.github.arthurcoode.arena.core.feedback.FeedbackMessage;
+import io.github.arthurcoode.arena.core.harness.CaseStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -31,14 +35,15 @@ public class SubmissionQueries {
     }
 
     /** Estado da avaliação como o jogador vê: QUEUED → RUNNING → DONE (ou FAILED/CANCELLED). */
-    public record EvaluationView(String status, Integer passed, Integer total, BigDecimal score, List<CaseView> cases) {
+    public record EvaluationView(String status, Integer passed, Integer total, BigDecimal score, List<CaseView> cases,
+                                 List<FeedbackMessage> feedback) {
     }
 
     public record SubmissionView(long id, String status, String rejectReason, Instant receivedAt,
                                  EvaluationView evaluation) {
     }
 
-    public List<SubmissionView> forRound(UUID matchId, long userId, int round) {
+    public List<SubmissionView> forRound(UUID matchId, long userId, int round, FeedbackService.Explainer explainer) {
         Map<Long, Long> resultBySubmission = new LinkedHashMap<>();
         Map<Long, Object[]> rows = new LinkedHashMap<>();
         jdbc.query("""
@@ -64,10 +69,12 @@ public class SubmissionQueries {
         List<SubmissionView> views = new ArrayList<>();
         rows.forEach((id, row) -> {
             String jobStatus = (String) row[3];
+            List<CaseView> cases = casesByResult.getOrDefault(resultBySubmission.get(id), List.of());
+            List<FeedbackMessage> feedback = cases.isEmpty() ? List.of() : explainer.explain(cases.stream()
+                    .map(c -> new CaseOutcome(c.name(), c.round(), CaseStatus.valueOf(c.status()))).toList());
             EvaluationView evaluation = jobStatus == null ? null : new EvaluationView(
                     "PENDING".equals(jobStatus) ? "QUEUED" : jobStatus,
-                    (Integer) row[4], (Integer) row[5], (BigDecimal) row[6],
-                    casesByResult.getOrDefault(resultBySubmission.get(id), List.of()));
+                    (Integer) row[4], (Integer) row[5], (BigDecimal) row[6], cases, feedback);
             views.add(new SubmissionView(id, (String) row[0], (String) row[1],
                     ((Timestamp) row[2]).toInstant(), evaluation));
         });

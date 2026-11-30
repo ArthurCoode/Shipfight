@@ -4,7 +4,11 @@ import io.github.arthurcoode.arena.api.ArenaProperties;
 import io.github.arthurcoode.arena.api.auth.ArenaUser;
 import io.github.arthurcoode.arena.api.error.ApiException;
 import io.github.arthurcoode.arena.api.events.MatchChanged;
+import io.github.arthurcoode.arena.api.feedback.FeedbackService;
 import io.github.arthurcoode.arena.api.ghost.GhostService;
+import io.github.arthurcoode.arena.core.feedback.CaseOutcome;
+import io.github.arthurcoode.arena.core.feedback.FeedbackEngine;
+import io.github.arthurcoode.arena.core.feedback.FeedbackMessage;
 import io.github.arthurcoode.arena.api.kit.KitCatalog;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.TestKind;
@@ -45,10 +49,13 @@ public class MatchService {
     private final ApplicationEventPublisher events;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final FeedbackService feedback;
 
     public MatchService(MatchRepository matches, MatchPlayerRepository players, MatchRoundRepository rounds,
                         KitCatalog catalog, GhostService ghosts, MatchSnapshots snapshots, MatchScoring scoring,
-                        ArenaProperties properties, ApplicationEventPublisher events, JdbcTemplate jdbc, Clock clock) {
+                        ArenaProperties properties, ApplicationEventPublisher events, JdbcTemplate jdbc, Clock clock,
+                        FeedbackService feedback) {
+        this.feedback = feedback;
         this.matches = matches;
         this.players = players;
         this.rounds = rounds;
@@ -119,7 +126,7 @@ public class MatchService {
     }
 
     public record RoundResult(int round, String title, int passed, int total, BigDecimal points, Long submissionSeconds,
-                              String evaluation, List<CaseView> cases) {
+                              String evaluation, List<CaseView> cases, List<FeedbackMessage> feedback) {
     }
 
     public record GhostRound(int round, int passed, int total, BigDecimal points, long atSeconds) {
@@ -144,14 +151,17 @@ public class MatchService {
         List<MatchScoring.RoundOutcome> outcomes = scoring.outcomes(matchId, user.id(), kit, times.starts(), times.closes());
 
         List<RoundResult> roundResults = new ArrayList<>();
+        FeedbackEngine engine = new FeedbackEngine(kit.hints(), kit.limits().caseTimeoutMs());
+        List<CaseOutcome> previous = List.of(); // a avaliação que valeu na rodada anterior (regressão)
         for (MatchScoring.RoundOutcome outcome : outcomes) {
-            List<CaseView> cases = outcome.resultId() == null ? List.of() : jdbc.query("""
-                    SELECT case_name, case_round, status FROM test_case_results WHERE result_id = ? ORDER BY position
-                    """, (rs, n) -> new CaseView(rs.getString("case_name"), rs.getInt("case_round"), rs.getString("status")),
-                    outcome.resultId());
+            List<CaseOutcome> current = outcome.resultId() == null ? List.of() : feedback.casesOf(outcome.resultId());
+            List<CaseView> cases = current.stream()
+                    .map(c -> new CaseView(c.name(), c.round(), c.status().name())).toList();
             roundResults.add(new RoundResult(outcome.round(), kit.round(outcome.round()).title(),
                     outcome.score().passed(), outcome.score().total(), outcome.score().displayPoints(), outcome.seconds(),
-                    outcome.evaluation(), cases));
+                    outcome.evaluation(), cases,
+                    engine.explain(outcome.round(), current, previous, FeedbackEngine.Visibility.HIDDEN, null)));
+            previous = current;
         }
 
         GhostResult ghostResult = null;

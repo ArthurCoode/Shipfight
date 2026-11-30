@@ -1,6 +1,7 @@
 package io.github.arthurcoode.arena.worker;
 
 import io.github.arthurcoode.arena.sandbox.DockerClient;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -36,7 +37,8 @@ public class ArenaWorkerApplication {
     }
 
     @Bean
-    EvaluationWorker evaluationWorker(JobQueue queue, JobExecutor executor, WorkerProperties properties) {
-        return new EvaluationWorker(queue, executor, properties, properties.resolvedId());
+    EvaluationWorker evaluationWorker(JobQueue queue, JobExecutor executor, WorkerProperties properties,
+                                      MeterRegistry registry) {
+        return new EvaluationWorker(queue, executor, properties, properties.resolvedId(), new WorkerMetrics(registry));
     }
 }

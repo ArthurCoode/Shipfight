@@ -1,7 +1,12 @@
 package io.github.arthurcoode.arena.api.submission;
 
 import io.github.arthurcoode.arena.api.auth.ArenaUser;
+import io.github.arthurcoode.arena.api.feedback.FeedbackService;
+import io.github.arthurcoode.arena.api.kit.KitCatalog;
+import io.github.arthurcoode.arena.api.match.MatchEntity;
 import io.github.arthurcoode.arena.api.match.MatchService;
+import io.github.arthurcoode.arena.core.kit.Kit;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,13 +33,17 @@ public class SubmissionController {
     private final SubmissionService service;
     private final SubmissionQueries queries;
     private final MatchService matches;
+    private final KitCatalog catalog;
+    private final FeedbackService feedback;
     private final Clock clock;
 
     public SubmissionController(SubmissionService service, SubmissionQueries queries, MatchService matches,
-                                Clock clock) {
+                                KitCatalog catalog, FeedbackService feedback, Clock clock) {
         this.service = service;
         this.queries = queries;
         this.matches = matches;
+        this.catalog = catalog;
+        this.feedback = feedback;
         this.clock = clock;
     }
 
@@ -54,9 +63,11 @@ public class SubmissionController {
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     public List<SubmissionQueries.SubmissionView> mine(@AuthenticationPrincipal ArenaUser user,
                                                        @PathVariable UUID matchId, @PathVariable int round) {
-        matches.snapshot(user, matchId); // 404 se a partida não for do usuário
-        return queries.forRound(matchId, user.id(), round);
+        MatchEntity match = matches.loadForPlayer(user, matchId); // 404 se a partida não for do usuário
+        Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
+        return queries.forRound(matchId, user.id(), round, feedback.explainer(match, user.id(), kit, round));
     }
 }

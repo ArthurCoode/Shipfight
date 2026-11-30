@@ -62,7 +62,8 @@ public class MatchTransitions {
         this.events = events;
         this.jdbc = jdbc;
         this.clock = clock;
-        this.evaluationTimeouts = Counter.builder("arena_rounds_evaluation_timeout_total")
+        // O Prometheus acrescenta "_total" aos contadores: exportado como arena_rounds_evaluation_timeout_total.
+        this.evaluationTimeouts = Counter.builder("arena_rounds_evaluation_timeout")
                 .description("Rodadas fechadas pelo prazo de avaliação sem resultado (ADR 0020)")
                 .register(meters);
     }

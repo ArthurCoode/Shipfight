@@ -50,7 +50,9 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/kits", "/api/kits/*/starter.zip").permitAll()
-                        .requestMatchers("/actuator/health", "/error").permitAll()
+                        // Métricas: sem login para o Prometheus coletar. A porta fica presa em 127.0.0.1
+                        // no Compose; em produção, porta de gestão separada (Etapa 7).
+                        .requestMatchers("/actuator/health", "/actuator/prometheus", "/error").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .logout(logout -> logout

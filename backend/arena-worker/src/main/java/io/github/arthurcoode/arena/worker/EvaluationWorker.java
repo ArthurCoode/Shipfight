@@ -1,9 +1,11 @@
 package io.github.arthurcoode.arena.worker;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -26,12 +28,20 @@ public class EvaluationWorker implements SmartLifecycle {
     private final String workerId;
     private final AtomicBoolean running = new AtomicBoolean();
     private final List<Thread> threads = new ArrayList<>();
+    private final WorkerMetrics metrics;
 
-    public EvaluationWorker(JobQueue queue, JobExecutor executor, WorkerProperties properties, String workerId) {
+    public EvaluationWorker(JobQueue queue, JobExecutor executor, WorkerProperties properties, String workerId,
+                            WorkerMetrics metrics) {
         this.queue = queue;
         this.executor = executor;
         this.properties = properties;
         this.workerId = workerId;
+        this.metrics = metrics;
+    }
+
+    /** Sem métricas exportadas (registro em memória): usado nos testes da fila. */
+    public EvaluationWorker(JobQueue queue, JobExecutor executor, WorkerProperties properties, String workerId) {
+        this(queue, executor, properties, workerId, new WorkerMetrics(new SimpleMeterRegistry()));
     }
 
     @Override
@@ -72,22 +82,35 @@ public class EvaluationWorker implements SmartLifecycle {
             return false;
         }
         JobQueue.ClaimedJob job = claimed.get();
+        metrics.queueWait(job.waitSeconds());
+        long started = System.nanoTime();
         try {
             JobQueue.StoredResult result = executor.execute(queue.load(job));
-            if (!queue.complete(job, result)) {
+            metrics.recordEvaluation(Duration.ofNanos(System.nanoTime() - started));
+            if (queue.complete(job, result)) {
+                metrics.outcome(WorkerMetrics.Outcome.DONE);
+                metrics.cases(result.cases());
+            } else {
                 log.warn("Job {} foi reassumido por outro worker; resultado descartado", job.id());
             }
         } catch (JobExecutor.PermanentFailure e) {
             log.error("Job {} falhou de forma permanente: {}", job.id(), e.getMessage());
             queue.fail(job);
+            metrics.outcome(WorkerMetrics.Outcome.FAILED);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            queue.release(job, properties.maxAttempts());
+            release(job);
         } catch (Exception e) {
             log.error("Job {} falhou (tentativa {}): {}", job.id(), job.attempts(), e.toString());
-            queue.release(job, properties.maxAttempts());
+            release(job);
         }
         return true;
+    }
+
+    private void release(JobQueue.ClaimedJob job) {
+        queue.release(job, properties.maxAttempts());
+        metrics.outcome(job.attempts() >= properties.maxAttempts()
+                ? WorkerMetrics.Outcome.FAILED : WorkerMetrics.Outcome.RETRIED);
     }
 
     private void loop() {

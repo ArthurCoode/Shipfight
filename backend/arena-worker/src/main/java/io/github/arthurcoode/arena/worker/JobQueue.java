@@ -29,8 +29,13 @@ public class JobQueue {
         this.transactions = transactions;
     }
 
-    /** Um job reservado por este worker. {@code attempts} já inclui esta tentativa. */
-    public record ClaimedJob(long id, long submissionId, int attempts, String workerId) {
+    /**
+     * Um job reservado por este worker. {@code attempts} já inclui esta tentativa.
+     *
+     * @param waitSeconds tempo na fila, medido pelo relógio do BANCO ({@code now() - created_at}):
+     *                    não sofre com diferença de relógio entre worker e banco
+     */
+    public record ClaimedJob(long id, long submissionId, int attempts, String workerId, double waitSeconds) {
     }
 
     /** O que o worker precisa para avaliar. */
@@ -60,9 +65,9 @@ public class JobQueue {
                   FOR UPDATE SKIP LOCKED
                   LIMIT 1
                 )
-                RETURNING id, submission_id, attempts
+                RETURNING id, submission_id, attempts, EXTRACT(EPOCH FROM (now() - created_at)) AS wait_seconds
                 """, (rs, n) -> new ClaimedJob(rs.getLong("id"), rs.getLong("submission_id"),
-                rs.getInt("attempts"), workerId), workerId);
+                rs.getInt("attempts"), workerId, rs.getDouble("wait_seconds")), workerId);
         return claimed.stream().findFirst();
     }
 

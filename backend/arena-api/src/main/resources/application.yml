@@ -33,7 +33,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus   # métricas da seção 14.5 em /actuator/prometheus
 
 arena:
   kits-dir: ${ARENA_KITS_DIR:kits}
