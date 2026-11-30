@@ -94,12 +94,16 @@ public class DockerClient {
         return run("image", "inspect", image).ok();
     }
 
-    /** Mata e remove o container; melhor esforço (o container pode já ter terminado). */
+    /**
+     * Mata e REMOVE o container antes de voltar; melhor esforço (ele pode já ter terminado).
+     *
+     * <p>O {@code rm -f} vem sempre, mesmo com o {@code kill} bem-sucedido: o {@code --rm} do
+     * Docker remove de forma ASSÍNCRONA, e por um instante o container morto continuaria listado
+     * (o OrphanReaper e os testes veriam um "órfão" que já está indo embora).
+     */
     public void killAndRemove(String containerName) {
-        Result kill = run(Duration.ofSeconds(15), "kill", containerName);
-        if (!kill.ok()) {
-            run(Duration.ofSeconds(15), "rm", "-f", containerName);
-        }
+        run(Duration.ofSeconds(15), "kill", containerName);
+        run(Duration.ofSeconds(15), "rm", "-f", containerName);
     }
 
     public List<String> containersWithLabel(String label) {
