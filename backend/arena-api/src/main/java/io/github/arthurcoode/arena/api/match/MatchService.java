@@ -1,28 +1,36 @@
 package io.github.arthurcoode.arena.api.match;
 
+import io.github.arthurcoode.arena.api.ArenaProperties;
 import io.github.arthurcoode.arena.api.auth.ArenaUser;
 import io.github.arthurcoode.arena.api.error.ApiException;
+import io.github.arthurcoode.arena.api.events.MatchChanged;
+import io.github.arthurcoode.arena.api.ghost.GhostService;
 import io.github.arthurcoode.arena.api.kit.KitCatalog;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.TestKind;
 import io.github.arthurcoode.arena.core.match.MatchEvent;
+import io.github.arthurcoode.arena.core.match.MatchState;
 import io.github.arthurcoode.arena.core.match.MatchStatus;
+import io.github.arthurcoode.arena.core.scoring.TieBreaker;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
-/**
- * Casos de uso da partida da Etapa 3: criar, iniciar, desistir, consultar, enunciado e testes
- * públicos. O avanço por prazo (agendador) e o fantasma chegam na Etapa 4.
- */
+/** Casos de uso da partida iniciados pelo jogador; os do relógio estão em {@link MatchTransitions}. */
 @Service
 public class MatchService {
 
@@ -30,23 +38,28 @@ public class MatchService {
     private final MatchPlayerRepository players;
     private final MatchRoundRepository rounds;
     private final KitCatalog catalog;
+    private final GhostService ghosts;
+    private final MatchSnapshots snapshots;
+    private final MatchScoring scoring;
+    private final ArenaProperties properties;
+    private final ApplicationEventPublisher events;
+    private final JdbcTemplate jdbc;
     private final Clock clock;
 
     public MatchService(MatchRepository matches, MatchPlayerRepository players, MatchRoundRepository rounds,
-                        KitCatalog catalog, Clock clock) {
+                        KitCatalog catalog, GhostService ghosts, MatchSnapshots snapshots, MatchScoring scoring,
+                        ArenaProperties properties, ApplicationEventPublisher events, JdbcTemplate jdbc, Clock clock) {
         this.matches = matches;
         this.players = players;
         this.rounds = rounds;
         this.catalog = catalog;
+        this.ghosts = ghosts;
+        this.snapshots = snapshots;
+        this.scoring = scoring;
+        this.properties = properties;
+        this.events = events;
+        this.jdbc = jdbc;
         this.clock = clock;
-    }
-
-    public record RoundView(int number, Instant startsAt, Instant endsAt) {
-    }
-
-    /** Snapshot para recarregar a página (seção 14.3). Fantasma e placar chegam na Etapa 4. */
-    public record MatchSnapshot(UUID id, String kitId, String kitVersion, MatchMode mode, Tier tier, String state,
-                                Integer currentRound, Instant serverTime, RoundView round) {
     }
 
     @Transactional
@@ -57,62 +70,150 @@ public class MatchService {
         }
         KitCatalog.LoadedKit kit = catalog.active(kitId);
         UUID id = UUID.randomUUID();
-        matches.save(new MatchEntity(id, kit.versionId(), mode, tier, clock.instant()));
+        MatchEntity match = new MatchEntity(id, kit.versionId(), mode, tier, clock.instant());
+        match.setGhostRunId(ghosts.choose(kit.versionId(), tier).orElse(null));
+        matches.save(match);
         players.save(new MatchPlayerEntity(id, user.id()));
         return id;
     }
 
     /** Inicia a rodada 1: o prazo é calculado pelo relógio do servidor, nunca pelo cliente. */
     @Transactional
-    public MatchSnapshot start(ArenaUser user, UUID matchId) {
+    public MatchSnapshots.MatchSnapshot start(ArenaUser user, UUID matchId) {
         MatchEntity match = loadForPlayer(user, matchId);
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
         MatchStatus next = match.status(kit.rounds().size()).transition(MatchEvent.START);
         Instant now = clock.instant();
+        Instant endsAt = now.plus(properties.roundDuration(kit.round(1).durationSeconds()));
         match.apply(next);
         match.markStarted(now);
-        rounds.save(new MatchRoundEntity(matchId, 1, now,
-                now.plus(Duration.ofSeconds(kit.round(1).durationSeconds()))));
+        rounds.save(new MatchRoundEntity(matchId, 1, now, endsAt));
         matches.saveAndFlush(match); // flush aqui: um conflito de @Version vira 409 nesta requisição
-        return snapshot(match, kit);
+        events.publishEvent(new MatchChanged(matchId, "round.started",
+                Map.of("number", 1, "startsAt", now, "endsAt", endsAt, "serverTime", now)));
+        return snapshots.load(matchId);
     }
 
+    /** Desistência explícita (seção 12.2). Fechar a aba NÃO pausa nada. */
     @Transactional
-    public MatchSnapshot abandon(ArenaUser user, UUID matchId) {
+    public MatchSnapshots.MatchSnapshot abandon(ArenaUser user, UUID matchId) {
         MatchEntity match = loadForPlayer(user, matchId);
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
         match.apply(match.status(kit.rounds().size()).transition(MatchEvent.ABANDON));
         match.markFinished(clock.instant());
-        players.findById(new MatchPlayerEntity.Id(matchId, user.id())).ifPresent(p -> p.setResult("ABANDONED"));
+        jdbc.update("UPDATE match_players SET result = 'ABANDONED' WHERE match_id = ? AND user_id = ?", matchId, user.id());
         matches.saveAndFlush(match);
-        return snapshot(match, kit);
+        events.publishEvent(MatchChanged.state(matchId));
+        return snapshots.load(matchId);
     }
 
     @Transactional(readOnly = true)
-    public MatchSnapshot snapshot(ArenaUser user, UUID matchId) {
-        MatchEntity match = loadForPlayer(user, matchId);
-        return snapshot(match, catalog.byVersionId(match.getKitVersionId()).kit());
+    public MatchSnapshots.MatchSnapshot snapshot(ArenaUser user, UUID matchId) {
+        loadForPlayer(user, matchId);
+        return snapshots.load(matchId);
     }
+
+    // ---------- resultado e histórico ----------
+
+    public record CaseView(String name, int round, String status) {
+    }
+
+    public record RoundResult(int round, String title, int passed, int total, BigDecimal points, Long submissionSeconds,
+                              String evaluation, List<CaseView> cases) {
+    }
+
+    public record GhostRound(int round, int passed, int total, BigDecimal points, long atSeconds) {
+    }
+
+    public record GhostResult(String displayName, boolean synthetic, BigDecimal finalScore, List<GhostRound> rounds) {
+    }
+
+    public record MatchResult(UUID id, String kitTitle, Tier tier, BigDecimal finalScore, BigDecimal maxScore,
+                              String result, String decidedBy, List<RoundResult> rounds, GhostResult ghost) {
+    }
+
+    /** Resultado final (seção 14.3): só com a partida FINISHED. Mostra o NOME do caso e o status, nunca o esperado. */
+    @Transactional(readOnly = true)
+    public MatchResult result(ArenaUser user, UUID matchId) {
+        MatchEntity match = loadForPlayer(user, matchId);
+        if (match.getState() != MatchState.FINISHED) {
+            throw ApiException.conflict("MATCH_NOT_FINISHED", "a partida ainda não terminou");
+        }
+        Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
+        MatchScoring.RoundTimes times = scoring.times(matchId, match.getFinishedAt());
+        List<MatchScoring.RoundOutcome> outcomes = scoring.outcomes(matchId, user.id(), kit, times.starts(), times.closes());
+
+        List<RoundResult> roundResults = new ArrayList<>();
+        for (MatchScoring.RoundOutcome outcome : outcomes) {
+            List<CaseView> cases = outcome.resultId() == null ? List.of() : jdbc.query("""
+                    SELECT case_name, case_round, status FROM test_case_results WHERE result_id = ? ORDER BY position
+                    """, (rs, n) -> new CaseView(rs.getString("case_name"), rs.getInt("case_round"), rs.getString("status")),
+                    outcome.resultId());
+            roundResults.add(new RoundResult(outcome.round(), kit.round(outcome.round()).title(),
+                    outcome.score().passed(), outcome.score().total(), outcome.score().displayPoints(), outcome.seconds(),
+                    outcome.evaluation(), cases));
+        }
+
+        GhostResult ghostResult = null;
+        String decidedBy = null;
+        if (match.getGhostRunId() != null) {
+            GhostService.Ghost ghost = ghosts.load(match.getGhostRunId());
+            List<GhostRound> ghostRounds = new ArrayList<>();
+            ghost.events().stream()
+                    .collect(java.util.stream.Collectors.toMap(GhostService.GhostEvent::round, e -> e,
+                            (a, b) -> a.at_seconds() >= b.at_seconds() ? a : b, java.util.TreeMap::new))
+                    .values()
+                    .forEach(e -> ghostRounds.add(new GhostRound(e.round(), e.passed(), e.total(), e.score(), e.at_seconds())));
+            ghostResult = new GhostResult(ghost.displayName(), ghost.synthetic(), ghost.finalScore(), ghostRounds);
+            decidedBy = TieBreaker.decide(MatchScoring.playerResult(kit, outcomes), ghosts.asPlayer(ghost, kit))
+                    .decidedBy().name();
+        }
+        String result = jdbc.queryForObject("SELECT result FROM match_players WHERE match_id = ? AND user_id = ?",
+                String.class, matchId, user.id());
+        return new MatchResult(matchId, kit.title(), match.getTier(), MatchScoring.finalScore(outcomes), kit.maxScore(),
+                result, decidedBy, roundResults, ghostResult);
+    }
+
+    public record HistoryItem(UUID id, String kitId, String kitTitle, Tier tier, String state, Instant createdAt,
+                              BigDecimal finalScore, String result) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<HistoryItem> history(ArenaUser user) {
+        return jdbc.query("""
+                SELECT m.id, kv.kit_id, k.title, m.tier, m.state, m.created_at, p.final_score, p.result
+                FROM matches m
+                JOIN match_players p ON p.match_id = m.id
+                JOIN kit_versions kv ON kv.id = m.kit_version_id
+                JOIN kits k ON k.id = kv.kit_id
+                WHERE p.user_id = ?
+                ORDER BY m.created_at DESC
+                LIMIT 100
+                """, (rs, n) -> new HistoryItem(rs.getObject("id", UUID.class), rs.getString("kit_id"),
+                rs.getString("title"), Tier.valueOf(rs.getString("tier")), rs.getString("state"),
+                rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("final_score"), rs.getString("result")),
+                user.id());
+    }
+
+    // ---------- enunciado e testes públicos ----------
 
     /** Enunciado da rodada: só depois que ela começou (ADR 0015). */
     @Transactional(readOnly = true)
     public String roundSpec(ArenaUser user, UUID matchId, int round) {
-        Kit kit = startedRoundKit(user, matchId, round);
-        return read(kit.specFile(round));
+        return read(startedRoundKit(user, matchId, round).specFile(round));
     }
 
     /** Testes públicos da rodada: só depois que ela começou (ADR 0015). */
     @Transactional(readOnly = true)
     public String publicTests(ArenaUser user, UUID matchId, int round) {
-        Kit kit = startedRoundKit(user, matchId, round);
-        return read(kit.testsFile(TestKind.PUBLIC, round));
+        return read(startedRoundKit(user, matchId, round).testsFile(TestKind.PUBLIC, round));
     }
 
     /**
      * A partida, se o usuário for jogador dela. Partida de outro usuário responde 404, e não 403,
      * para não confirmar que aquele id existe.
      */
-    MatchEntity loadForPlayer(ArenaUser user, UUID matchId) {
+    public MatchEntity loadForPlayer(ArenaUser user, UUID matchId) {
         if (!players.existsById(new MatchPlayerEntity.Id(matchId, user.id()))) {
             throw ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada");
         }
@@ -131,16 +232,7 @@ public class MatchService {
         return kit;
     }
 
-    private MatchSnapshot snapshot(MatchEntity match, Kit kit) {
-        RoundView round = match.getCurrentRound() == null ? null
-                : rounds.findById(new MatchRoundEntity.Id(match.getId(), match.getCurrentRound()))
-                        .map(r -> new RoundView(r.getNumber(), r.getStartsAt(), r.getEndsAt()))
-                        .orElse(null);
-        return new MatchSnapshot(match.getId(), kit.id(), kit.version(), match.getMode(), match.getTier(),
-                match.getState().name(), match.getCurrentRound(), clock.instant(), round);
-    }
-
-    private static String read(java.nio.file.Path file) {
+    private static String read(Path file) {
         try {
             return Files.readString(file);
         } catch (IOException e) {

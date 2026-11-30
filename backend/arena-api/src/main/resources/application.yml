@@ -38,3 +38,7 @@ management:
 arena:
   kits-dir: ${ARENA_KITS_DIR:kits}
   max-submissions-per-round: 10
+  # Só para demonstração (ex.: 60s para gravar um GIF). Vazio = duração do kit.yaml.
+  round-duration-override: ${ARENA_ROUND_DURATION_OVERRIDE:}
+  scheduler:
+    enabled: true          # avança as rodadas pelo relógio do servidor (seção 12.1)

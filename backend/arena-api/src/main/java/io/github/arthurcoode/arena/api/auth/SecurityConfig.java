@@ -1,5 +1,6 @@
 package io.github.arthurcoode.arena.api.auth;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -43,6 +44,10 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        // SSE: as escritas assíncronas do SseEmitter passam de novo pelo filtro
+                        // (dispatch ASYNC). A requisição original JÁ foi autorizada; sem isto o
+                        // Spring Security barraria o próprio fluxo de eventos.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/kits", "/api/kits/*/starter.zip").permitAll()
                         .requestMatchers("/actuator/health", "/error").permitAll()

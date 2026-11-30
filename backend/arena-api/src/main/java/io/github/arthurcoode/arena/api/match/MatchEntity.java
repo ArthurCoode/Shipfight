@@ -126,4 +126,20 @@ public class MatchEntity {
     public Integer getVersion() {
         return version;
     }
+
+    public Long getGhostRunId() {
+        return ghostRunId;
+    }
+
+    public void setGhostRunId(Long ghostRunId) {
+        this.ghostRunId = ghostRunId;
+    }
+
+    public Instant getFinishedAt() {
+        return finishedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 }

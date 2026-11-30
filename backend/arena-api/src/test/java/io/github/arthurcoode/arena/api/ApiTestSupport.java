@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 
@@ -34,6 +35,8 @@ import java.util.concurrent.atomic.AtomicReference;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(ApiTestSupport.TestClockConfig.class)
+// O agendador automático fica desligado: os testes dirigem o tempo com clock.advance() + tick().
+@TestPropertySource(properties = "arena.scheduler.enabled=false")
 public abstract class ApiTestSupport {
 
     /** Um único container para todos os testes: o Spring reaproveita o contexto entre as classes. */

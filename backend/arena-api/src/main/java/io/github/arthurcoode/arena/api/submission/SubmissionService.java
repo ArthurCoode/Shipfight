@@ -15,6 +15,8 @@ import io.github.arthurcoode.arena.core.kit.TreeHash;
 import io.github.arthurcoode.arena.core.match.MatchState;
 import io.github.arthurcoode.arena.core.submission.SubmissionExtractor;
 import io.github.arthurcoode.arena.core.submission.SubmissionRejectedException;
+import io.github.arthurcoode.arena.api.events.MatchChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -55,15 +58,18 @@ public class SubmissionService {
     private final KitCatalog catalog;
     private final ArenaProperties properties;
     private final SubmissionExtractor extractor = new SubmissionExtractor();
+    private final ApplicationEventPublisher events;
 
     public SubmissionService(MatchPlayerRepository players, MatchRepository matches, MatchRoundRepository rounds,
-                             SubmissionRepository submissions, KitCatalog catalog, ArenaProperties properties) {
+                             SubmissionRepository submissions, KitCatalog catalog, ArenaProperties properties,
+                             ApplicationEventPublisher events) {
         this.players = players;
         this.matches = matches;
         this.rounds = rounds;
         this.submissions = submissions;
         this.catalog = catalog;
         this.properties = properties;
+        this.events = events;
     }
 
     /**
@@ -90,8 +96,11 @@ public class SubmissionService {
             throw ApiException.conflict("SUBMISSION_LATE", "o prazo da rodada " + round + " terminou em "
                     + roundRow.getEndsAt());
         }
-        if (match.getState() != MatchState.ROUND_ACTIVE || match.getCurrentRound() == null
-                || match.getCurrentRound() != round) {
+        // Recebida ANTES do prazo vale, mesmo que o agendador já tenha fechado a rodada enquanto
+        // esta requisição era processada (ROUND_EVALUATING da mesma rodada). O intervalo de 10 s
+        // antes da próxima rodada existe para isso.
+        boolean openState = match.getState() == MatchState.ROUND_ACTIVE || match.getState() == MatchState.ROUND_EVALUATING;
+        if (!openState || match.getCurrentRound() == null || match.getCurrentRound() != round) {
             throw ApiException.conflict("ROUND_NOT_ACTIVE", "a rodada " + round + " não está aberta para submissões");
         }
         long attempts = submissions.countByMatchIdAndUserIdAndRoundNumberAndStatusIn(matchId, user.id(), round, COUNTED);
@@ -115,6 +124,8 @@ public class SubmissionService {
         submissions.flush();
         submissions.cancelPendingJobs(matchId, user.id(), round, accepted.getId(), receivedAt);
         submissions.enqueue(accepted.getId(), receivedAt);
+        events.publishEvent(new MatchChanged(matchId, "submission.received",
+                Map.of("submissionId", accepted.getId(), "round", round, "status", "ACCEPTED")));
         return accepted.getId();
     }
 

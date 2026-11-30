@@ -36,6 +36,8 @@ services:
       ARENA_DB_USER: arena
       ARENA_DB_PASSWORD: arena
       ARENA_KITS_DIR: /kits
+      # Só para demonstração/GIF: ex. ARENA_ROUND_DURATION_OVERRIDE=60s encurta todas as rodadas.
+      ARENA_ROUND_DURATION_OVERRIDE: ${ARENA_ROUND_DURATION_OVERRIDE:-}
     volumes:
       - ./kits:/kits:ro
     ports:
