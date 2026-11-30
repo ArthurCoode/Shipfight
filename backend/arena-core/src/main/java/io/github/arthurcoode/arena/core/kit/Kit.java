@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Um kit de desafio carregado do disco (seção 7). É imutável: qualquer mudança nos testes
@@ -21,13 +22,16 @@ public record Kit(
         String runtimeImage,
         List<String> entrypoint,
         KitLimits limits,
-        List<KitRound> rounds) {
+        List<KitRound> rounds,
+        Map<String, String> hints) {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+    /** @param hints dicas por nome de caso ({@code hints.yaml}, opcional; seção 15) */
     public Kit {
         entrypoint = List.copyOf(entrypoint);
         rounds = List.copyOf(rounds);
+        hints = Map.copyOf(hints);
     }
 
     public KitRound round(int number) {

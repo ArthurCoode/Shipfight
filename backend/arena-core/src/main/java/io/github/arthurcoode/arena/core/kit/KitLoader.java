@@ -9,7 +9,9 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /**
@@ -60,7 +62,35 @@ public final class KitLoader {
                 text(config, "runtime_image", "kit.yaml"),
                 entrypoint(config.get("entrypoint")),
                 limits(config.get("limits")),
-                rounds(config.get("rounds")));
+                rounds(config.get("rounds")),
+                hints(root.resolve("hints.yaml")));
+    }
+
+    /** {@code hints.yaml}: mapa "nome do caso" → "dica". Opcional. */
+    private static Map<String, String> hints(Path file) {
+        if (!Files.isRegularFile(file)) {
+            return Map.of();
+        }
+        JsonNode node;
+        try {
+            node = YAML.readTree(file.toFile());
+        } catch (IOException e) {
+            throw new KitException("hints.yaml inválido: " + e.getMessage(), e);
+        }
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return Map.of();
+        }
+        if (!node.isObject()) {
+            throw new KitException("hints.yaml precisa ser um mapa: nome do caso → dica");
+        }
+        Map<String, String> hints = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> entry : node.properties()) {
+            if (!entry.getValue().isTextual() || entry.getValue().textValue().isBlank()) {
+                throw new KitException("hints.yaml: a dica de '" + entry.getKey() + "' precisa ser um texto");
+            }
+            hints.put(entry.getKey(), entry.getValue().textValue().strip());
+        }
+        return hints;
     }
 
     private static List<String> entrypoint(JsonNode node) {

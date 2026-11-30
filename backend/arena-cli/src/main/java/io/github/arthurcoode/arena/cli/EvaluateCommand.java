@@ -1,6 +1,9 @@
 package io.github.arthurcoode.arena.cli;
 
 import io.github.arthurcoode.arena.core.evaluation.SubmissionEvaluator.RoundEvaluation;
+import io.github.arthurcoode.arena.core.feedback.CaseOutcome;
+import io.github.arthurcoode.arena.core.feedback.FeedbackEngine;
+import io.github.arthurcoode.arena.core.feedback.FeedbackMessage;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.KitLoader;
 import picocli.CommandLine;
@@ -10,6 +13,7 @@ import picocli.CommandLine.Option;
 
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Callable;
 
 /** {@code arena evaluate --kit kits/api-tarefas --round 3 --submission ./minha-solucao.zip} (roda no sandbox) */
@@ -44,6 +48,13 @@ final class EvaluateCommand implements Callable<Integer> {
 
         out.printf("%nRodada %d — testes ocultos das rodadas 1..%d%n%n", round, round);
         Output.printResults(out, evaluation.result().cases());
+        List<FeedbackMessage> feedback = new FeedbackEngine(kit.hints(), kit.limits().caseTimeoutMs()).explain(round,
+                evaluation.result().cases().stream().map(CaseOutcome::of).toList(), List.of(),
+                FeedbackEngine.Visibility.HIDDEN, null);
+        if (!feedback.isEmpty()) {
+            out.println();
+            feedback.forEach(message -> out.println("  • " + message.text()));
+        }
         out.printf("%n  Aprovados: %d/%d%n", evaluation.score().passed(), evaluation.score().total());
         out.printf("  Pontos da rodada %d: %s (peso %s)%n", round, evaluation.score().displayPoints(),
                 displayWeight(kit.round(round).weight()));

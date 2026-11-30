@@ -1,0 +1,37 @@
+# Dicas por caso oculto (seção 15). Aparecem quando o caso FALHA (resposta diferente do esperado).
+#
+# Regra: orientar sem revelar a saída esperada exata. O nome do caso já é público; a dica aponta
+# para a regra do contrato (README do starter) que provavelmente foi esquecida.
+# Fica FORA de tests/hidden: mudar dicas não muda o hidden_tests_hash nem exige versão nova.
+
+# ---------- rodada 1 ----------
+r1_rejeita_titulo_vazio: "Um título vazio precisa ser recusado com o erro da rodada 1."
+r1_rejeita_titulo_ausente: "O argumento title pode nem vir no comando. Trate a ausência como título inválido."
+r1_rejeita_titulo_null: "title pode chegar como null (None em Python). O contrato trata isso como ausente."
+r1_rejeita_titulo_so_espacos: "Lembre de considerar títulos só com espaços."
+r1_rejeita_titulo_com_tab_e_quebra_de_linha: "Espaço em branco não é só o caractere ' ': tabs e quebras de linha também contam."
+r1_rejeitada_nao_consome_id: "Uma criação recusada não pode avançar a sequência de ids."
+
+# ---------- rodada 2 ----------
+r2_filtra_por_todo_e_doing: "Com o filtro, a lista continua ordenada por id. Sem o filtro, nada muda."
+r2_filtra_por_done: "Confira se o filtro compara o status exato de cada tarefa."
+r2_filtro_sem_resultado: "Um filtro que não encontra nada ainda é uma resposta de sucesso."
+r2_rejeita_status_invalido_na_listagem: "Valide o status recebido em list_tasks contra os três status do contrato."
+r2_status_diferencia_maiusculas: "Os status válidos são exatamente os do contrato, com as letras exatamente como lá."
+r2_rejeita_status_invalido_na_criacao: "create_task também recebe status: ele precisa ser validado."
+r2_status_invalido_nao_consome_id: "Recusar por status inválido também não pode consumir id."
+r2_titulo_validado_antes_do_status: "Quando há mais de um problema, a ordem de validação do contrato decide qual erro aparece."
+
+# ---------- rodada 3 ----------
+r3_salva_titulo_sem_espacos_nas_pontas: "O título é guardado já limpo: sem os espaços das pontas."
+r3_trim_remove_tab_e_quebra_de_linha: "O trim vale para qualquer espaço em branco das pontas, não só ' '."
+r3_trim_preserva_espacos_internos: "O trim só mexe nas pontas; o meio do título fica intacto."
+r3_listagem_mostra_titulo_com_trim: "O título limpo é o que fica guardado, então é o que a listagem devolve também."
+r3_titulo_com_120_caracteres_apos_trim_e_aceito: "O limite é contado DEPOIS do trim, em caracteres (len), e o limite em si é permitido."
+r3_titulo_com_121_caracteres_e_rejeitado: "Passou do limite de caracteres? Recuse, e sem consumir id."
+r3_titulo_longo_validado_antes_do_status: "Título longo e status inválido juntos: siga a ordem de validação do contrato."
+r3_atualiza_status: "update_status devolve a tarefa já atualizada, e a mudança precisa aparecer na listagem."
+r3_update_status_id_inexistente: "Um id que não existe tem erro próprio, e nada pode mudar nas outras tarefas."
+r3_update_status_invalido_nao_altera: "Status inválido em update_status: recuse e deixe a tarefa como estava."
+r3_update_status_em_id_de_tarefa_rejeitada: "Uma tarefa recusada na criação nunca existiu, então o id dela não existe."
+r3_task_not_found_antes_de_invalid_status: "Id inexistente e status inválido juntos: siga a ordem de validação do contrato."

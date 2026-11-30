@@ -81,6 +81,12 @@ public final class KitValidator {
             casesPerRound.put(n, publicCases.get(n).size() + " públicos, " + hiddenCases.get(n).size() + " ocultos");
         }
         checkRoundsAndNames(publicCases, hiddenCases, problems);
+        java.util.Set<String> hiddenNames = new java.util.HashSet<>();
+        hiddenCases.values().forEach(cases -> cases.forEach(c -> hiddenNames.add(c.name())));
+        kit.hints().keySet().stream()
+                .filter(name -> !hiddenNames.contains(name))
+                .sorted()
+                .forEach(name -> problems.add("hints.yaml: dica para um caso oculto que não existe: " + name));
 
         // 1. reference: 100%, rápida e determinística.
         ProgramLauncher reference = launcherFor.apply(kit.referenceDir());
