@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ApiError, api } from '../api/http'
 import type { MatchResult } from '../api/types'
+import FeedbackList from '../components/FeedbackList.vue'
 
 const props = defineProps<{ id: string }>()
 const result = ref<MatchResult | null>(null)
@@ -80,6 +81,9 @@ function seconds(value: number | null) {
                   {{ open === round.round ? 'Ocultar casos' : 'Ver casos' }}
                 </button>
               </td>
+            </tr>
+            <tr v-if="round.feedback.length">
+              <td colspan="6"><FeedbackList :messages="round.feedback" /></td>
             </tr>
             <tr v-if="open === round.round">
               <td colspan="6">

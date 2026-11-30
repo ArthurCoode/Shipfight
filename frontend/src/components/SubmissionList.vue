@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Submission } from '../api/types'
+import FeedbackList from './FeedbackList.vue'
 
 defineProps<{ submissions: Submission[] }>()
 
@@ -27,6 +28,7 @@ function time(iso: string) {
             : statusLabel[submission.evaluation.status] }}
         </span>
       </div>
+      <FeedbackList v-if="index === 0 && submission.evaluation" :messages="submission.evaluation.feedback ?? []" />
       <!-- Só o NOME do caso e o status: o conteúdo dos testes ocultos nunca chega ao cliente. -->
       <ul v-if="index === 0 && submission.evaluation?.cases.length" class="cases">
         <li v-for="testCase in submission.evaluation.cases" :key="testCase.name">

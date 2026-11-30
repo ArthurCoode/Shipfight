@@ -72,6 +72,13 @@ export interface MatchSnapshot {
   result: MatchResultCode
 }
 
+export interface FeedbackMessage {
+  type: 'ALL_PASSED' | 'REGRESSION' | 'TIMEOUT' | 'INVALID_OUTPUT' | 'CRASHED' | 'RUNNER_ABORTED' | 'HINT'
+  caseName: string | null
+  caseRound: number | null
+  text: string
+}
+
 export interface CaseView {
   name: string
   round: number
@@ -84,6 +91,7 @@ export interface Evaluation {
   total: number | null
   score: number | null
   cases: CaseView[]
+  feedback: FeedbackMessage[]
 }
 
 export interface Submission {
@@ -103,6 +111,7 @@ export interface RoundResult {
   submissionSeconds: number | null
   evaluation: string
   cases: CaseView[]
+  feedback: FeedbackMessage[]
 }
 
 export interface MatchResult {
