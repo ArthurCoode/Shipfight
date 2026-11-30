@@ -1,0 +1,91 @@
+:root {
+  --bg: #0e1116;
+  --panel: #161b22;
+  --panel-2: #1c232d;
+  --border: #2a3340;
+  --text: #e6edf3;
+  --muted: #8b98a8;
+  --accent: #4f9cf9;
+  --accent-strong: #2f7fe6;
+  --ok: #3fb950;
+  --warn: #d29922;
+  --bad: #f85149;
+  --ghost: #a78bfa;
+  --radius: 10px;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.25; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.15rem; }
+
+code, pre { font-family: var(--mono); }
+pre { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: .75rem; overflow-x: auto; }
+:not(pre) > code { background: var(--panel-2); padding: .1rem .35rem; border-radius: 4px; }
+
+.container { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: .75rem 1rem; border-bottom: 1px solid var(--border); background: var(--panel);
+}
+.topbar nav { display: flex; gap: 1rem; align-items: center; }
+.brand { font-weight: 700; letter-spacing: .02em; color: var(--text); }
+
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; }
+.stack { display: flex; flex-direction: column; gap: 1rem; }
+.row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  font: inherit; font-weight: 600; cursor: pointer;
+  padding: .55rem 1rem; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel-2); color: var(--text);
+}
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); text-decoration: none; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.primary, .button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+button.danger { color: var(--bad); }
+
+input, select {
+  font: inherit; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--border); border-radius: 8px; padding: .55rem .7rem; width: 100%;
+}
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; color: var(--muted); }
+
+.error { color: var(--bad); background: #f851491a; border: 1px solid #f8514955; padding: .6rem .8rem; border-radius: 8px; }
+.notice { color: var(--warn); background: #d299221a; border: 1px solid #d2992255; padding: .6rem .8rem; border-radius: 8px; }
+
+.badge { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .78rem; font-weight: 600; border: 1px solid var(--border); }
+.badge.PASSED, .badge.DONE, .badge.WIN, .badge.ACCEPTED { color: var(--ok); border-color: #3fb95066; }
+.badge.FAILED, .badge.LOSS, .badge.REJECTED, .badge.LATE, .badge.CRASHED, .badge.INVALID_OUTPUT, .badge.TIMEOUT, .badge.RUNNER_ABORTED { color: var(--bad); border-color: #f8514966; }
+.badge.QUEUED, .badge.RUNNING, .badge.PENDING, .badge.DRAW { color: var(--warn); border-color: #d2992266; }
+.badge.CANCELLED, .badge.NONE { color: var(--muted); }
+
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.segmented button { border: 0; border-radius: 0; background: transparent; }
+.segmented button.active { background: var(--accent-strong); color: #fff; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+
+.markdown h1 { font-size: 1.35rem; }
+.markdown h2 { font-size: 1.1rem; margin-top: 1rem; }
+.markdown li { margin: .2rem 0; }

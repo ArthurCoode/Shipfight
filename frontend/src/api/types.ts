@@ -1,0 +1,134 @@
+// Tipos das respostas da API (espelham os records Java do arena-api).
+
+export type MatchState = 'CREATED' | 'ROUND_ACTIVE' | 'ROUND_EVALUATING' | 'FINISHED' | 'ABANDONED'
+export type Tier = 'JUNIOR' | 'PLENO' | 'SENIOR'
+export type MatchResultCode = 'WIN' | 'LOSS' | 'DRAW' | 'ABANDONED' | null
+
+export interface User {
+  id: number
+  email: string
+  displayName: string
+}
+
+export interface KitRound {
+  number: number
+  title: string
+  durationSeconds: number
+}
+
+export interface Kit {
+  id: string
+  version: string
+  title: string
+  language: string
+  rounds: KitRound[]
+}
+
+export interface RoundView {
+  number: number
+  title: string
+  startsAt: string
+  endsAt: string
+}
+
+export interface GhostEvent {
+  round: number
+  atSeconds: number
+  passed: number
+  total: number
+  score: number
+}
+
+export interface GhostView {
+  displayName: string
+  synthetic: boolean
+  finalScore: number | null
+  events: GhostEvent[]
+}
+
+export interface RoundScoreView {
+  round: number
+  points: number
+  evaluation: 'NONE' | 'PENDING' | 'DONE' | 'RUNNER_ABORTED'
+}
+
+export interface MatchSnapshot {
+  id: string
+  kitId: string
+  kitVersion: string
+  kitTitle: string
+  mode: string
+  tier: Tier
+  state: MatchState
+  currentRound: number | null
+  totalRounds: number
+  serverTime: string
+  round: RoundView | null
+  rounds: RoundView[]
+  myScore: number
+  maxScore: number
+  myRounds: RoundScoreView[]
+  ghost: GhostView | null
+  result: MatchResultCode
+}
+
+export interface CaseView {
+  name: string
+  round: number
+  status: string
+}
+
+export interface Evaluation {
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'
+  passed: number | null
+  total: number | null
+  score: number | null
+  cases: CaseView[]
+}
+
+export interface Submission {
+  id: number
+  status: 'ACCEPTED' | 'LATE' | 'REJECTED'
+  rejectReason: string | null
+  receivedAt: string
+  evaluation: Evaluation | null
+}
+
+export interface RoundResult {
+  round: number
+  title: string
+  passed: number
+  total: number
+  points: number
+  submissionSeconds: number | null
+  evaluation: string
+  cases: CaseView[]
+}
+
+export interface MatchResult {
+  id: string
+  kitTitle: string
+  tier: Tier
+  finalScore: number
+  maxScore: number
+  result: MatchResultCode
+  decidedBy: 'FINAL_SCORE' | 'LAST_ROUND_SCORE' | 'SUBMISSION_TIME' | 'NONE' | null
+  rounds: RoundResult[]
+  ghost: {
+    displayName: string
+    synthetic: boolean
+    finalScore: number
+    rounds: { round: number; passed: number; total: number; points: number; atSeconds: number }[]
+  } | null
+}
+
+export interface HistoryItem {
+  id: string
+  kitId: string
+  kitTitle: string
+  tier: Tier
+  state: MatchState
+  createdAt: string
+  finalScore: number | null
+  result: MatchResultCode
+}
