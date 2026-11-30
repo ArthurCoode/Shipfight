@@ -11,8 +11,8 @@ Especificação completa: [`ESPEC-ARENA.md`](ESPEC-ARENA.md). Decisões técnica
 | **0 — Validação manual** | Kit e avaliador local prontos; **piloto com devs pendente** ([`docs/pilot.md`](docs/pilot.md)) |
 | **1 — Núcleo Java e CLI** | Concluída: `arena-core` + `arena-cli`, 88 testes ([ADR 0021](docs/decisions/0021-nucleo-java-bibliotecas-e-pontuacao-exata.md)) |
 | **2 — Runner isolado (gVisor)** | Concluída: `arena-sandbox` + 11 testes de ataque passando **com gVisor no CI** ([ADR 0022](docs/decisions/0022-sandbox.md)) |
-| **3 — API, persistência e fila** | Concluída localmente: `arena-api` + `arena-worker` + Compose, fluxo de ponta a ponta verificado ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)); aguardando o CI |
-| 4 — Partida solo contra fantasma | Não iniciada |
+| **3 — API, persistência e fila** | Concluída: `arena-api` + `arena-worker` + Compose; critérios de aceite passando no CI ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)) |
+| **4 — Partida solo contra fantasma** | Implementada: agendador, placar, fantasmas, SSE e frontend Vue; partida completa verificada de ponta a ponta ([ADR 0025](docs/decisions/0025-partida-solo-tempo-real-e-frontend.md)). **Falta o GIF** e o CI |
 
 ## Estrutura
 
@@ -29,6 +29,7 @@ arena/
 │   ├── arena-schema/       # migrações Flyway (PostgreSQL 16)
 │   ├── arena-api/          # Spring Boot: auth (sessão + CSRF), kits, partidas, submissões
 │   └── arena-worker/       # consome a fila (SKIP LOCKED) e avalia no sandbox
+├── frontend/               # Vue 3 + TypeScript + Vite + Pinia
 ├── docker-compose.yml      # PostgreSQL + API (o worker roda no host)
 ├── sandbox/
 │   └── python/Dockerfile   # imagem do programa do jogador
@@ -43,6 +44,46 @@ arena/
 └── tools/
     └── arena_local.py      # avaliador local (protótipo do harness)
 ```
+
+## Jogando (Etapa 4)
+
+> 🎬 **GIF da partida:** _a gravar_ (ver "Gravando a demonstração" abaixo).
+
+1. Suba o backend como em "Rodando a plataforma" (Compose + worker).
+2. Frontend:
+
+```bash
+cd frontend
+npm ci
+npm run dev                                   # http://localhost:5173
+# API em outra porta?  VITE_API_TARGET=http://127.0.0.1:18080 npm run dev   (PowerShell: $env:VITE_API_TARGET=...)
+```
+
+Telas: **login/cadastro**; **lobby** (desafio, faixa, baixar o starter); **partida** (cronômetro do servidor, enunciado, upload do zip, submissões em tempo real, barra do fantasma); **resultado** (placar por rodada, casos, comparação com o fantasma); **histórico**.
+
+Como a partida funciona:
+- **O servidor controla o relógio.** A cada segundo, rodadas com prazo vencido fecham, e a próxima abre quando a avaliação termina, com pelo menos 10 s de intervalo e no máximo 120 s de espera.
+- **O placar da rodada congela no fechamento.** Uma avaliação que termine depois não muda o placar.
+- **Fantasma:** fantasmas reais (gravados de partidas terminadas) têm preferência; sem nenhum, entra o sintético de referência.
+- **Tempo real por SSE**, mas a fonte da verdade é o snapshot: recarregar a página restaura tudo.
+- **O cronômetro usa `performance.now()`**, então mudar o relógio do computador não o afeta.
+
+### Gravando a demonstração
+
+```bash
+ARENA_ROUND_DURATION_OVERRIDE=60s docker compose up --build -d      # rodadas de 60 s, só para demo
+```
+
+Grave a tela (ex.: ScreenToGif no Windows) jogando uma partida com a solução de `kits/api-tarefas/reference/main.py` e salve como `docs/demo.gif`.
+
+### Critérios de aceite da Etapa 4
+
+| Critério | Como foi verificado |
+|---|---|
+| Partida de ponta a ponta sem intervenção manual | `MatchFlowTest.partidaCompletaSemIntervencaoManual` + execução real (Compose + worker + Vite): 3 rodadas, 350/350, WIN |
+| Recarregar a página restaura o estado | snapshot `GET /api/matches/{id}` é a fonte da verdade; o front recarrega em toda (re)conexão SSE |
+| Cronômetro não depende do relógio do cliente | `serverClock.spec.ts` (relógio adiantado em 1h30 e atrasado em anos) |
+| GIF da partida no README | **pendente** (gravação manual) |
 
 ## Rodando a plataforma (Etapa 3)
 
