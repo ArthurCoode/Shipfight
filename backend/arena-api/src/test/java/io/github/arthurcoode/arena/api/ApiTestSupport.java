@@ -36,7 +36,9 @@ import java.util.concurrent.atomic.AtomicReference;
 @AutoConfigureMockMvc
 @Import(ApiTestSupport.TestClockConfig.class)
 // O agendador automático fica desligado: os testes dirigem o tempo com clock.advance() + tick().
-@TestPropertySource(properties = "arena.scheduler.enabled=false")
+// Limites desligados: com o relógio parado as fichas nunca voltariam; há testes próprios que os ligam.
+@TestPropertySource(properties = {"arena.scheduler.enabled=false", "arena.rate-limit.enabled=false",
+        "management.server.port=0"})
 public abstract class ApiTestSupport {
 
     /** Um único container para todos os testes: o Spring reaproveita o contexto entre as classes. */

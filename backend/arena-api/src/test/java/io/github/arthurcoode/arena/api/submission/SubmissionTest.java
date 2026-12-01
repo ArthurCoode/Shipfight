@@ -119,6 +119,16 @@ class SubmissionTest extends ApiTestSupport {
     }
 
     @Test
+    void atrasadasTemTetoDeGravacao() throws Exception {
+        clock.advance(Duration.ofSeconds(901));
+        for (int i = 0; i < 12; i++) {
+            submit(player, 1, validZip()).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("SUBMISSION_LATE"));
+        }
+        assertThat(statuses("SELECT status FROM submissions WHERE match_id = ?")).hasSize(10);
+    }
+
+    @Test
     void zipMaliciosoResponde422EFicaGravadoComoRejectedSemJob() throws Exception {
         submit(player, 1, zip("main.py", "", "../../evil.py", "x = 1"))
                 .andExpect(status().isUnprocessableEntity())

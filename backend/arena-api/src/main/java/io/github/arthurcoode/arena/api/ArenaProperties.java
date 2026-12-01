@@ -22,6 +22,9 @@ public record ArenaProperties(Path kitsDir, int maxSubmissionsPerRound, Duration
     /** Prazo máximo de avaliação depois do fim da rodada (ADR 0020). */
     public static final Duration EVALUATION_DEADLINE = Duration.ofSeconds(120);
 
+    /** Validade de uma sala de duelo que não começou (ADR 0029). */
+    public static final Duration ROOM_TTL = Duration.ofHours(1);
+
     public Duration roundDuration(int kitDurationSeconds) {
         return roundDurationOverride != null ? roundDurationOverride : Duration.ofSeconds(kitDurationSeconds);
     }

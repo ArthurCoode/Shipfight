@@ -1,6 +1,10 @@
 package io.github.arthurcoode.arena.api.auth;
 
 import io.github.arthurcoode.arena.api.error.ApiException;
+import io.github.arthurcoode.arena.api.security.AuditLog;
+import io.github.arthurcoode.arena.api.security.ClientIp;
+import io.github.arthurcoode.arena.api.security.LoginGuard;
+import org.springframework.dao.DataIntegrityViolationException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /** Seção 14.1: cadastro, login, logout (no SecurityConfig) e usuário atual. */
@@ -38,10 +43,12 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
+    private final LoginGuard guard;
 
     public AuthController(UserRepository users, PasswordEncoder passwordEncoder,
                           AuthenticationManager authenticationManager,
-                          SecurityContextRepository securityContextRepository) {
+                          SecurityContextRepository securityContextRepository, LoginGuard guard) {
+        this.guard = guard;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
@@ -66,13 +73,25 @@ public class AuthController {
     @PostMapping("/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public UserView register(@Valid @RequestBody RegisterRequest request) {
+    public UserView register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
+        // O @Size conta caracteres e o BCrypt, bytes: "é" ocupa dois.
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "password: no máximo 72 bytes");
+        }
+        String ip = ClientIp.of(httpRequest);
+        guard.beforeRegister(ip);
         String email = request.email().strip().toLowerCase(Locale.ROOT);
         if (users.existsByEmailIgnoreCase(email)) {
             throw ApiException.conflict("EMAIL_TAKEN", "já existe uma conta com este e-mail");
         }
-        UserEntity user = users.save(new UserEntity(email, request.displayName().strip(),
-                passwordEncoder.encode(request.password())));
+        UserEntity user;
+        try {
+            user = users.saveAndFlush(new UserEntity(email, request.displayName().strip(),
+                    passwordEncoder.encode(request.password())));
+        } catch (DataIntegrityViolationException e) { // dois cadastros simultâneos do mesmo e-mail
+            throw ApiException.conflict("EMAIL_TAKEN", "já existe uma conta com este e-mail");
+        }
+        AuditLog.record("register", user.getId(), ip, "");
         return UserView.of(ArenaUser.from(user));
     }
 
@@ -84,14 +103,18 @@ public class AuthController {
     @PostMapping("/auth/login")
     public UserView login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest,
                           HttpServletResponse httpResponse) {
+        String ip = ClientIp.of(httpRequest);
+        guard.beforeLogin(request.email(), ip);
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
                     request.email().strip(), request.password()));
         } catch (AuthenticationException e) {
+            AuditLog.record("login_failed", null, ip, "");
             // Mesma mensagem para e-mail inexistente e senha errada: não revela quais e-mails existem.
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "e-mail ou senha inválidos");
         }
+        guard.loginSucceeded(request.email(), ip);
         if (httpRequest.getSession(false) != null) {
             httpRequest.changeSessionId();
         }
@@ -100,6 +123,7 @@ public class AuthController {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        AuditLog.record("login", user.id(), ip, "");
         return UserView.of(user);
     }
 

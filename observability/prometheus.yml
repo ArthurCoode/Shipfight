@@ -6,7 +6,7 @@ scrape_configs:
   - job_name: arena-api
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["api:8080"]
+      - targets: ["api:8082"]
 
   # O worker roda no HOST (ADR 0017). No Docker Desktop (Windows/macOS), host.docker.internal
   # alcança o 127.0.0.1 do host. No Linux, suba o worker com ARENA_WORKER_METRICS_ADDRESS=0.0.0.0
