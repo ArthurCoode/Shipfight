@@ -14,6 +14,9 @@ export class ApiError extends Error {
   }
 }
 
+/** O enunciado é text/markdown: aceitar só JSON faz a API responder 406. */
+const ACCEPT = 'application/json, text/markdown'
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 export function readCookie(name: string, cookieString: string = document.cookie): string | null {
@@ -36,7 +39,7 @@ async function ensureCsrfCookie(): Promise<string> {
 }
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = { Accept: ACCEPT }
   let payload: BodyInit | undefined
   if (body instanceof FormData) {
     payload = body // o navegador define o Content-Type multipart com o boundary

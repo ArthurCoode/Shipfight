@@ -34,6 +34,15 @@ describe('request', () => {
     expect(get.headers['X-XSRF-TOKEN']).toBeUndefined()
   })
 
+  it('aceita o enunciado em Markdown e o devolve como texto', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('# Rodada 1', { headers: { 'Content-Type': 'text/markdown;charset=UTF-8' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await api.get<string>('/api/matches/x/rounds/1/spec')).toBe('# Rodada 1')
+    expect(fetchMock.mock.calls[0][1].headers.Accept).toContain('text/markdown')
+  })
+
   it('converte Problem Details em ApiError com o code', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
       jsonResponse(409, { status: 409, code: 'SUBMISSION_LATE', detail: 'o prazo terminou' })))
