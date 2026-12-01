@@ -17,6 +17,7 @@ export const useMatchStore = defineStore('match', () => {
   const submissions = ref<Submission[]>([])
   const connected = ref(false)
   const error = ref<string | null>(null)
+  let refreshedAt = -Infinity
   let source: EventSource | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
 
@@ -30,6 +31,7 @@ export const useMatchStore = defineStore('match', () => {
   async function refresh(id: string) {
     applySnapshot(await api.get<MatchSnapshot>(`/api/matches/${id}`))
     await refreshSubmissions()
+    refreshedAt = performance.now()
   }
 
   async function refreshSubmissions() {
@@ -48,7 +50,10 @@ export const useMatchStore = defineStore('match', () => {
     source = new EventSource(`/api/matches/${id}/events`) // o cookie de sessão vai sozinho
     source.onopen = () => {
       connected.value = true
-      void refresh(id) // primeira conexão OU reconexão: o snapshot é a fonte da verdade
+      // Acabou de carregar: não busca de novo (30 req/min). O servidor manda match.state ao conectar.
+      if (performance.now() - refreshedAt < 2000) return
+      // Falhou (ex.: 429)? O match.state do próprio SSE já traz o estado; nada se perde.
+      refresh(id).catch(() => undefined) // primeira conexão OU reconexão: o snapshot é a fonte da verdade
     }
     source.onerror = () => {
       connected.value = false // o EventSource reconecta sozinho; o onopen recarrega o estado
@@ -62,7 +67,7 @@ export const useMatchStore = defineStore('match', () => {
       applySnapshot(JSON.parse((event as MessageEvent).data))
     })
     for (const name of ['submission.received', 'evaluation.completed', 'round.started']) {
-      source.addEventListener(name, () => void refreshSubmissions())
+      source.addEventListener(name, () => void refreshSubmissions().catch(() => undefined))
     }
   }
 
