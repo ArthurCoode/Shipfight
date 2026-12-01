@@ -208,7 +208,8 @@ class SubmissionTest extends ApiTestSupport {
 
     @Test
     void enunciadoETestesPublicosSoSaemQuandoARodadaComeca() throws Exception {
-        mvc.perform(get("/api/matches/{id}/rounds/1/spec", match).with(user(player)))
+        mvc.perform(get("/api/matches/{id}/rounds/1/spec", match).with(user(player))
+                        .accept("application/json", "text/markdown")) // o Accept que o frontend manda
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Rodada 1")));
         mvc.perform(get("/api/matches/{id}/rounds/1/public-tests", match).with(user(player)))
@@ -233,14 +234,6 @@ class SubmissionTest extends ApiTestSupport {
         submit(player, 1, validZip())
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ROUND_NOT_ACTIVE"));
-    }
-
-    @Test
-    void modoDuelAindaNaoExiste() throws Exception {
-        mvc.perform(post("/api/matches").with(user(player)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"kitId\":\"api-tarefas\",\"tier\":\"PLENO\",\"mode\":\"DUEL\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MODE_NOT_AVAILABLE"));
     }
 
     @Test

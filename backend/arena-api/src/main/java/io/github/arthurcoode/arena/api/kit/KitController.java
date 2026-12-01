@@ -27,9 +27,9 @@ public class KitController {
     public record RoundView(int number, String title, int durationSeconds) {
     }
 
-    public record KitView(String id, String version, String title, String language, List<RoundView> rounds) {
+    public record KitView(String id, String version, String title, String language, boolean ranked, List<RoundView> rounds) {
         static KitView of(Kit kit) {
-            return new KitView(kit.id(), kit.version(), kit.title(), kit.language(), kit.rounds().stream()
+            return new KitView(kit.id(), kit.version(), kit.title(), kit.language(), kit.ranked(), kit.rounds().stream()
                     .map(round -> new RoundView(round.number(), round.title(), round.durationSeconds()))
                     .toList());
         }
