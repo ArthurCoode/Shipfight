@@ -6,7 +6,7 @@ package io.github.arthurcoode.arena.core.match;
  * <pre>
  * CREATED ─START─▶ ROUND_ACTIVE(1) ─prazo─▶ ROUND_EVALUATING(1) ─avaliação─▶ ROUND_ACTIVE(2) ...
  *                                    ... ROUND_EVALUATING(N) ─avaliação─▶ FINISHED
- * ROUND_ACTIVE / ROUND_EVALUATING ─ABANDON─▶ ABANDONED
+ * CREATED / ROUND_ACTIVE / ROUND_EVALUATING ─ABANDON─▶ ABANDONED
  * </pre>
  *
  * <p>É um valor imutável: {@link #transition} devolve um <em>novo</em> status e nunca altera o
@@ -14,7 +14,7 @@ package io.github.arthurcoode.arena.core.match;
  * (com {@code @Version} para que duas execuções do agendador não avancem a mesma partida duas
  * vezes).
  *
- * @param currentRound 0 em CREATED; 1..totalRounds nos demais estados
+ * @param currentRound 0 em CREATED e em ABANDONED sem ter começado; 1..totalRounds nos demais
  */
 public record MatchStatus(MatchState state, int currentRound, int totalRounds) {
 
@@ -25,9 +25,11 @@ public record MatchStatus(MatchState state, int currentRound, int totalRounds) {
         if (totalRounds < 1) {
             throw new IllegalArgumentException("totalRounds precisa ser >= 1");
         }
-        boolean valid = state == MatchState.CREATED
-                ? currentRound == 0
-                : currentRound >= 1 && currentRound <= totalRounds;
+        boolean valid = switch (state) {
+            case CREATED -> currentRound == 0;
+            case ABANDONED -> currentRound >= 0 && currentRound <= totalRounds; // 0 = cancelada antes de começar
+            default -> currentRound >= 1 && currentRound <= totalRounds;
+        };
         if (!valid) {
             throw new IllegalArgumentException("rodada " + currentRound + " inválida para " + state);
         }
@@ -41,6 +43,7 @@ public record MatchStatus(MatchState state, int currentRound, int totalRounds) {
         return switch (state) {
             case CREATED -> switch (event) {
                 case START -> new MatchStatus(MatchState.ROUND_ACTIVE, 1, totalRounds);
+                case ABANDON -> abandoned();
                 default -> throw new InvalidTransitionException(this, event);
             };
             case ROUND_ACTIVE -> switch (event) {
