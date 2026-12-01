@@ -484,6 +484,36 @@ class DuelTest extends ApiTestSupport {
     }
 
     @Test
+    void salaExpiraDepoisDeUmaHora() throws Exception {
+        clock.advance(Duration.ofMinutes(59));
+        scheduler.tick();
+        assertThat(snapshot(host).get("state").asText()).isEqualTo("CREATED");
+        clock.advance(Duration.ofMinutes(1));
+        scheduler.tick();
+        assertThat(snapshot(host).get("state").asText()).isEqualTo("ABANDONED");
+        join(guest).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void noMaximoTresSalasAbertasMesmoSimultaneas() throws Exception {
+        Callable<ResultActions> open = () -> mvc.perform(post("/api/matches").with(user(host)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kitId\":\"api-tarefas\",\"tier\":\"PLENO\",\"mode\":\"DUEL\"}"));
+        assertThat(together(open, open, open, open)).containsExactlyInAnyOrder(201, 201, 409, 409);
+    }
+
+    @Test
+    void noMaximoTresPartidasEmAndamento() throws Exception {
+        for (int i = 0; i < 4; i++) {
+            String id = json.readTree(mvc.perform(post("/api/matches").with(user(host)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"kitId\":\"api-tarefas\",\"tier\":\"PLENO\",\"mode\":\"SOLO_GHOST\"}"))
+                    .andReturn().getResponse().getContentAsString()).get("matchId").asText();
+            call(host, "/api/matches/" + id + "/start").andExpect(status().is(i < 3 ? 200 : 409));
+        }
+    }
+
+    @Test
     void terceiroNaoAcessaODuelo() throws Exception {
         begin(false);
         ArenaUser intruder = newUser();

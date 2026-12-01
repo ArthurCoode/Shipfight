@@ -2,6 +2,9 @@ package io.github.arthurcoode.arena.api.match;
 
 import io.github.arthurcoode.arena.api.auth.ArenaUser;
 import io.github.arthurcoode.arena.api.events.MatchEventBus;
+import io.github.arthurcoode.arena.api.security.AuditLog;
+import io.github.arthurcoode.arena.api.security.ClientIp;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -43,8 +46,11 @@ public class MatchController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, UUID> create(@AuthenticationPrincipal ArenaUser user, @Valid @RequestBody CreateMatchRequest request) {
-        return Map.of("matchId", service.create(user, request.kitId(), request.tier(), request.mode()));
+    public Map<String, UUID> create(@AuthenticationPrincipal ArenaUser user, @Valid @RequestBody CreateMatchRequest request,
+                                    HttpServletRequest http) {
+        UUID id = service.create(user, request.kitId(), request.tier(), request.mode());
+        AuditLog.record("match_created", user.id(), ClientIp.of(http), "match=" + id + " mode=" + request.mode());
+        return Map.of("matchId", id);
     }
 
     /** Histórico: {@code GET /api/matches?mine=true} (no MVP, a lista é sempre do próprio usuário). */
@@ -54,13 +60,19 @@ public class MatchController {
     }
 
     @PostMapping("/{id}/start")
-    public MatchSnapshots.MatchSnapshot start(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID id) {
-        return service.start(user, id);
+    public MatchSnapshots.MatchSnapshot start(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID id,
+                                              HttpServletRequest http) {
+        MatchSnapshots.MatchSnapshot snapshot = service.start(user, id);
+        AuditLog.record("match_start", user.id(), ClientIp.of(http), "match=" + id + " state=" + snapshot.state());
+        return snapshot;
     }
 
     @PostMapping("/{id}/abandon")
-    public MatchSnapshots.MatchSnapshot abandon(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID id) {
-        return service.abandon(user, id);
+    public MatchSnapshots.MatchSnapshot abandon(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID id,
+                                                HttpServletRequest http) {
+        MatchSnapshots.MatchSnapshot snapshot = service.abandon(user, id);
+        AuditLog.record("match_abandoned", user.id(), ClientIp.of(http), "match=" + id);
+        return snapshot;
     }
 
     @GetMapping("/{id}")

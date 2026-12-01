@@ -1,6 +1,9 @@
 package io.github.arthurcoode.arena.api.match;
 
 import io.github.arthurcoode.arena.api.auth.ArenaUser;
+import io.github.arthurcoode.arena.api.security.AuditLog;
+import io.github.arthurcoode.arena.api.security.ClientIp;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,7 +31,10 @@ public class DuelController {
     }
 
     @PostMapping("/{code}/join")
-    public Map<String, UUID> join(@AuthenticationPrincipal ArenaUser user, @PathVariable String code) {
-        return Map.of("matchId", duels.join(user, code));
+    public Map<String, UUID> join(@AuthenticationPrincipal ArenaUser user, @PathVariable String code,
+                                  HttpServletRequest http) {
+        UUID id = duels.join(user, code);
+        AuditLog.record("duel_joined", user.id(), ClientIp.of(http), "match=" + id);
+        return Map.of("matchId", id);
     }
 }

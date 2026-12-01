@@ -1,6 +1,15 @@
 package io.github.arthurcoode.arena.api.auth;
 
+import io.github.arthurcoode.arena.api.events.MatchEventBus;
+import io.github.arthurcoode.arena.api.security.AuditLog;
+import io.github.arthurcoode.arena.api.security.ClientIp;
+import io.github.arthurcoode.arena.api.security.RateLimitFilter;
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -36,8 +45,19 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, Clock clock, MatchEventBus bus,
+                                            @Value("${arena.rate-limit.enabled:true}") boolean rateLimit) throws Exception {
+        if (rateLimit) {
+            // Depois da autenticação (o limite é por usuário) e antes da autorização e do controller.
+            http.addFilterAfter(new RateLimitFilter(clock), AnonymousAuthenticationFilter.class);
+        }
         http
+                // A API só devolve dados: nada dela pode virar página, script ou frame. O CSP do
+                // frontend fica no proxy que o serve (deploy/Caddyfile).
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        .permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), geolocation=()")))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
@@ -50,13 +70,20 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/kits", "/api/kits/*/starter.zip").permitAll()
-                        // Métricas: sem login para o Prometheus coletar. A porta fica presa em 127.0.0.1
-                        // no Compose; em produção, porta de gestão separada (Etapa 7).
+                        // Métricas: sem login para o Prometheus coletar, mas numa porta de gestão
+                        // separada (8082), que nunca é publicada. Na porta da API elas não existem.
                         .requestMatchers("/actuator/health", "/actuator/prometheus", "/error").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .logout(logout -> logout
                         .logoutUrl("/api/auth/logout")
+                        // A conexão SSE já autorizada sobreviveria à sessão.
+                        .addLogoutHandler((request, response, authentication) -> {
+                            if (authentication != null && authentication.getPrincipal() instanceof ArenaUser user) {
+                                bus.disconnect(user.id());
+                                AuditLog.record("logout", user.id(), ClientIp.of(request), "");
+                            }
+                        })
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)));
         return http.build();
     }

@@ -91,8 +91,13 @@ public class SubmissionService {
         String sha256 = TreeHash.sha256(content);
 
         if (receivedAt.isAfter(roundRow.getEndsAt())) {
-            submissions.save(new SubmissionEntity(matchId, user.id(), round, SubmissionEntity.Status.LATE, null,
-                    sha256, content, receivedAt));
+            // As atrasadas também têm teto: cada uma guarda o zip, e sem ele encheriam o banco.
+            long late = submissions.countByMatchIdAndUserIdAndRoundNumberAndStatusIn(matchId, user.id(), round,
+                    List.of(SubmissionEntity.Status.LATE));
+            if (late < properties.maxSubmissionsPerRound()) {
+                submissions.save(new SubmissionEntity(matchId, user.id(), round, SubmissionEntity.Status.LATE, null,
+                        sha256, content, receivedAt));
+            }
             throw ApiException.conflict("SUBMISSION_LATE", "o prazo da rodada " + round + " terminou em "
                     + roundRow.getEndsAt());
         }
