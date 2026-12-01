@@ -232,6 +232,7 @@ class AttackTest {
         assertThat(data.get("app_errno").asInt()).as("EROFS: o bind mount :ro barrou a gravação").isEqualTo(30);
         assertThat(data.get("tmp_write").asText()).isEqualTo("ok");
         assertThat(data.get("tmp_exec").asText()).startsWith("blocked");
+        assertThat(data.get("shm_write").asText()).as("/tmp é o único lugar gravável").isEqualTo("blocked");
     }
 
     @Test

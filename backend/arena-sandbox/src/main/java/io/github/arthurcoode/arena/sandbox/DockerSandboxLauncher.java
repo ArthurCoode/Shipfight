@@ -31,6 +31,9 @@ import java.util.function.Consumer;
  *   <li>{@code --user=10001}: nunca root dentro do container;</li>
  *   <li>{@code --ulimit nofile}: poucos arquivos abertos;</li>
  *   <li>bind mount {@code :ro}: o jogador lê o próprio código e nada mais.</li>
+ *   <li>{@code --ipc=none}: sem {@code /dev/shm}, que seria um segundo lugar gravável;</li>
+ *   <li>{@code --log-driver=none}: a saída hostil não vai para o disco do host (o attach continua);</li>
+ *   <li>{@code --pull=never}: nunca baixa uma imagem desconhecida com o nome da nossa.</li>
  * </ul>
  * Limites de recurso vêm do kit.yaml. As flags de isolamento são fixas aqui e o kit NÃO pode
  * mudá-las (ADR 0018).
@@ -87,6 +90,9 @@ public final class DockerSandboxLauncher implements ProgramLauncher {
         command.addAll(List.of(
                 "--network=none",
                 "--read-only",
+                "--ipc=none",
+                "--log-driver=none",
+                "--pull=never",
                 "--tmpfs", "/tmp:rw,size=16m,noexec",
                 "--memory=" + memory, "--memory-swap=" + memory,
                 "--cpus=" + limits.cpus().toPlainString(),

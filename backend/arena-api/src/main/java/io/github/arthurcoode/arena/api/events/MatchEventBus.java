@@ -1,5 +1,6 @@
 package io.github.arthurcoode.arena.api.events;
 
+import io.github.arthurcoode.arena.api.error.TooManyRequestsException;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -33,7 +34,15 @@ public class MatchEventBus {
 
     private final Map<UUID, List<Connection>> connections = new ConcurrentHashMap<>();
 
-    public SseEmitter subscribe(UUID matchId, long userId) {
+    /** Abas demais de um usuário esgotariam as conexões do servidor. */
+    static final int MAX_PER_USER = 10;
+
+    /** {@code synchronized}: contar e adicionar precisam ser um passo só. */
+    public synchronized SseEmitter subscribe(UUID matchId, long userId) {
+        long open = connections.values().stream().flatMap(List::stream).filter(c -> c.userId() == userId).count();
+        if (open >= MAX_PER_USER) {
+            throw new TooManyRequestsException("TOO_MANY_STREAMS", "muitas abas abertas nesta conta", 15);
+        }
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT.toMillis());
         Connection connection = new Connection(userId, emitter);
         // add dentro do compute: senão a lista poderia ser removida (vazia) entre criar e adicionar.
@@ -50,6 +59,12 @@ public class MatchEventBus {
         emitter.onTimeout(remove);
         emitter.onError(error -> remove.run());
         return emitter;
+    }
+
+    /** Logout: encerra os streams do usuário. Outra sessão dele reconecta sozinha, se ainda for válida. */
+    public void disconnect(long userId) {
+        connections.values().stream().flatMap(List::stream).filter(c -> c.userId() == userId)
+                .forEach(c -> c.emitter().complete());
     }
 
     /** Jogadores com conexão aberta nesta partida. */

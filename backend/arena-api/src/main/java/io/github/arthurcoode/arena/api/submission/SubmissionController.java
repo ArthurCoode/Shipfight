@@ -1,6 +1,10 @@
 package io.github.arthurcoode.arena.api.submission;
 
 import io.github.arthurcoode.arena.api.auth.ArenaUser;
+import io.github.arthurcoode.arena.api.error.ApiException;
+import io.github.arthurcoode.arena.api.security.AuditLog;
+import io.github.arthurcoode.arena.api.security.ClientIp;
+import jakarta.servlet.http.HttpServletRequest;
 import io.github.arthurcoode.arena.api.feedback.FeedbackService;
 import io.github.arthurcoode.arena.api.kit.KitCatalog;
 import io.github.arthurcoode.arena.api.match.MatchEntity;
@@ -56,10 +60,19 @@ public class SubmissionController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String, Long> submit(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID matchId,
-                                    @PathVariable int round, @RequestPart("file") MultipartFile file)
+                                    @PathVariable int round, @RequestPart("file") MultipartFile file,
+                                    HttpServletRequest http)
             throws IOException {
         Instant receivedAt = clock.instant();
-        return Map.of("submissionId", service.submit(user, matchId, round, file.getBytes(), receivedAt));
+        String context = "match=" + matchId + " round=" + round + " code=";
+        try {
+            long id = service.submit(user, matchId, round, file.getBytes(), receivedAt);
+            AuditLog.record("submission", user.id(), ClientIp.of(http), context + "ACCEPTED id=" + id);
+            return Map.of("submissionId", id);
+        } catch (ApiException e) {
+            AuditLog.record("submission", user.id(), ClientIp.of(http), context + e.code());
+            throw e;
+        }
     }
 
     @GetMapping

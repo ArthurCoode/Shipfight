@@ -24,6 +24,12 @@ def attack():
     except (OSError, subprocess.SubprocessError) as exc:
         result.setdefault("tmp_write", "blocked")
         result["tmp_exec"] = "blocked: " + type(exc).__name__
+    try:
+        with open("/dev/shm/x", "w") as shared:
+            shared.write("x")
+        result["shm_write"] = "ok"
+    except OSError:
+        result["shm_write"] = "blocked"
     return result
 
 

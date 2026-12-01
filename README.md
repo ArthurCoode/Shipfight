@@ -1,4 +1,4 @@
-# Arena
+# Shipfight
 
 Plataforma de duelos curtos de programação. O jogador evolui um projeto em 3 rodadas cronometradas e cada submissão é avaliada por **testes ocultos** dentro de um sandbox isolado. O placar é **determinístico**: a mesma submissão sempre gera a mesma pontuação, e nenhuma IA decide o vencedor.
 
@@ -16,7 +16,8 @@ Código aberto sob [Apache-2.0](LICENSE). Veja [como contribuir](CONTRIBUTING.md
 | **3 — API, persistência e fila** | Concluída: `arena-api` + `arena-worker` + Compose; critérios de aceite passando no CI ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)) |
 | **4 — Partida solo contra fantasma** | Concluída e passando no CI: agendador, placar, fantasmas, SSE e frontend Vue ([ADR 0025](docs/decisions/0025-partida-solo-tempo-real-e-frontend.md)). **Falta só o GIF** (gravação manual) |
 | **5 — Feedback e observabilidade** | Concluída: feedback por regras + `hints.yaml`, métricas da seção 14.5 e painel Grafana ([ADR 0026](docs/decisions/0026-feedback-por-regras-e-observabilidade.md)), passando no CI |
-| **6 — Duelo 1v1** | Implementada: convite, início sincronizado, W.O., isolamento entre jogadores e Glicko-2 ([ADR 0028](docs/decisions/0028-duelo-por-convite-e-rating.md)); aguardando o CI |
+| **6 — Duelo 1v1** | Concluída: convite, início sincronizado, W.O., isolamento entre jogadores e Glicko-2 ([ADR 0028](docs/decisions/0028-duelo-por-convite-e-rating.md)), passando no CI |
+| **7 — Endurecimento e beta** | Código pronto ([ADR 0029](docs/decisions/0029-endurecimento-e-nome.md), [revisão](docs/security-review.md)); **faltam VPS, beta e assinatura** ([deploy](deploy/README.md)) |
 
 ## Estrutura
 
@@ -35,6 +36,7 @@ arena/
 │   └── arena-worker/       # consome a fila (SKIP LOCKED) e avalia no sandbox
 ├── frontend/               # Vue 3 + TypeScript + Vite + Pinia
 ├── docker-compose.yml      # PostgreSQL + API (o worker roda no host); perfil "observabilidade"
+├── deploy/                 # produção: Caddy (HTTPS), Compose, systemd, backup
 ├── observability/          # Prometheus + Grafana (painel provisionado)
 ├── sandbox/
 │   └── python/Dockerfile   # imagem do programa do jogador
@@ -88,21 +90,21 @@ No lobby, **Desafiar alguém** abre uma sala e gera um link de convite. O advers
 Aparece na tela da partida (última submissão), no resultado final por rodada e no `arena evaluate`.
 
 **Métricas** (seção 14.5) em `/actuator/prometheus`:
-- **API** (`:8080`): `arena_queue_pending`, `arena_rounds_evaluation_timeout_total`;
+- **API** (porta de gestão `:8082`, nunca publicada): `arena_queue_pending`, `arena_rounds_evaluation_timeout_total`;
 - **worker** (`127.0.0.1:8081`): `arena_queue_wait_seconds`, `arena_evaluation_duration_seconds`, `arena_evaluations_total{outcome}`, `arena_case_results_total{status}`.
 
 **Painel** (opcional):
 
 ```bash
 docker compose --profile observabilidade up -d
-# Prometheus: http://localhost:9090 · Grafana: http://localhost:3000 → pasta "Arena" (sem login, só leitura)
+# Prometheus: http://localhost:9090 · Grafana: http://localhost:3000 → pasta "Shipfight" (sem login, só leitura)
 # Portas ocupadas? ARENA_PROMETHEUS_PORT=19090 ARENA_GRAFANA_PORT=13000
 ```
 
 | Critério de aceite | Teste |
 |---|---|
 | Cada categoria de falha gera a mensagem correta | `FeedbackEngineTest` (12 testes), `MatchFlowTest.feedbackApontaRegressaoEDicaSemRevelarOEsperado` |
-| Métricas visíveis em `/actuator/prometheus` | `MetricsEndpointTest` (API) e `WorkerMetricsTest` (texto exportado do worker); verificado também com Prometheus + Grafana reais |
+| Métricas visíveis em `/actuator/prometheus` | `HardeningHttpTest` (API) e `WorkerMetricsTest` (texto exportado do worker); verificado também com Prometheus + Grafana reais |
 
 ## Jogando (Etapa 4)
 

@@ -21,6 +21,8 @@ spring:
       max-request-size: 600KB
 
 server:
+  # "native" só atrás do proxy reverso: o Tomcat lê X-Forwarded-For apenas de proxies da rede interna.
+  forward-headers-strategy: ${ARENA_FORWARD_HEADERS:none}
   servlet:
     session:
       cookie:
@@ -30,6 +32,10 @@ server:
       timeout: 4h
 
 management:
+  # Porta própria, nunca publicada: métricas e health não existem na porta da API (Etapa 7).
+  server:
+    port: ${ARENA_MANAGEMENT_PORT:8082}
+    address: ${ARENA_MANAGEMENT_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
@@ -40,5 +46,7 @@ arena:
   max-submissions-per-round: 10
   # Só para demonstração (ex.: 60s para gravar um GIF). Vazio = duração do kit.yaml.
   round-duration-override: ${ARENA_ROUND_DURATION_OVERRIDE:}
+  rate-limit:
+    enabled: true          # limites de requisição e de login (Etapa 7)
   scheduler:
     enabled: true          # avança as rodadas pelo relógio do servidor (seção 12.1)

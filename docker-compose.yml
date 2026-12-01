@@ -36,6 +36,7 @@ services:
       ARENA_DB_USER: arena
       ARENA_DB_PASSWORD: arena
       ARENA_KITS_DIR: /kits
+      ARENA_MANAGEMENT_ADDRESS: 0.0.0.0   # métricas na 8082, só dentro da rede do Compose
       # Só para demonstração/GIF: ex. ARENA_ROUND_DURATION_OVERRIDE=60s encurta todas as rodadas.
       ARENA_ROUND_DURATION_OVERRIDE: ${ARENA_ROUND_DURATION_OVERRIDE:-}
     volumes:
@@ -53,7 +54,7 @@ services:
 
   # ---------- Observabilidade (opcional, Etapa 5) ----------
   #   docker compose --profile observabilidade up -d
-  #   Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (painel "Arena", sem login)
+  #   Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (painel "Shipfight", sem login)
   #   Portas ocupadas? ARENA_PROMETHEUS_PORT / ARENA_GRAFANA_PORT
   prometheus:
     image: prom/prometheus:v3.4.0

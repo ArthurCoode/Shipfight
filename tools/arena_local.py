@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Arena: avaliador local (Etapa 0).
+Shipfight: avaliador local (Etapa 0).
 
 Implementa o harness da seção 8 da especificação. Envia os casos de teste ao
 programa do jogador por stdin/stdout em JSON Lines e compara as respostas.
@@ -875,7 +875,7 @@ def main(argv=None) -> int:
         except (AttributeError, ValueError):
             pass
 
-    parser = argparse.ArgumentParser(prog="arena_local", description="Avaliador local da Arena (Etapa 0).")
+    parser = argparse.ArgumentParser(prog="arena_local", description="Avaliador local do Shipfight (Etapa 0).")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_docker_options(p, required_choice: bool):
