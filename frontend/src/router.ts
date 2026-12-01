@@ -6,6 +6,7 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'lobby', component: () => import('./views/LobbyView.vue') },
     { path: '/entrar', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
+    { path: '/convite/:code', name: 'invite', component: () => import('./views/InviteView.vue'), props: true },
     { path: '/partidas', name: 'history', component: () => import('./views/HistoryView.vue') },
     { path: '/partidas/:id', name: 'match', component: () => import('./views/MatchView.vue'), props: true },
     { path: '/partidas/:id/resultado', name: 'result', component: () => import('./views/ResultView.vue'), props: true },
