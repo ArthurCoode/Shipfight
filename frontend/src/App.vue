@@ -13,7 +13,7 @@ async function logout() {
 
 <template>
   <header class="topbar">
-    <RouterLink to="/" class="brand">⚔ Arena</RouterLink>
+    <RouterLink to="/" class="brand">⚔ Shipfight</RouterLink>
     <nav v-if="auth.user">
       <RouterLink to="/">Jogar</RouterLink>
       <RouterLink to="/partidas">Histórico</RouterLink>
