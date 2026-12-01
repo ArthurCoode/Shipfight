@@ -54,7 +54,7 @@ services:
 
   # ---------- Observabilidade (opcional, Etapa 5) ----------
   #   docker compose --profile observabilidade up -d
-  #   Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (painel "Arena", sem login)
+  #   Prometheus: http://localhost:9090   Grafana: http://localhost:3000 (painel "Shipfight", sem login)
   #   Portas ocupadas? ARENA_PROMETHEUS_PORT / ARENA_GRAFANA_PORT
   prometheus:
     image: prom/prometheus:v3.4.0

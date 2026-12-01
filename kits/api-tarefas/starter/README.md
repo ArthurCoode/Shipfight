@@ -1,4 +1,4 @@
-# Arena — API de Tarefas
+# Shipfight — API de Tarefas
 
 Você vai evoluir uma pequena "API" de tarefas em **3 rodadas cronometradas**. Cada rodada pede uma funcionalidade nova sobre este mesmo código. No fim de cada rodada, sua última submissão é avaliada por **testes ocultos**.
 

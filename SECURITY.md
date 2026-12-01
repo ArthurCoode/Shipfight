@@ -1,6 +1,6 @@
 # Política de segurança
 
-A Arena executa código hostil por definição. Relatos de falha são muito bem-vindos.
+O Shipfight executa código hostil por definição. Relatos de falha são muito bem-vindos.
 
 ## Como relatar
 
