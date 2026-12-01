@@ -23,9 +23,14 @@ public class MatchEventRelay {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void relay(MatchChanged change) {
-        if (change.event() != null) {
-            bus.send(change.matchId(), change.event(), change.payload());
+        for (long userId : bus.connectedUsers(change.matchId())) {
+            if (change.userId() != null && change.userId() != userId) {
+                continue;
+            }
+            if (change.event() != null) {
+                bus.send(change.matchId(), userId, change.event(), change.payload());
+            }
+            bus.send(change.matchId(), userId, "match.state", snapshots.load(change.matchId(), userId));
         }
-        bus.send(change.matchId(), "match.state", snapshots.load(change.matchId()));
     }
 }

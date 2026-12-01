@@ -2,6 +2,7 @@ id: api-tarefas
 version: 1.0.0              # semver; qualquer mudança em testes = nova versão
 title: "API de Tarefas"
 language: python
+ranked: false               # treino: os testes ocultos são públicos (ADR 0027)
 runtime_image: arena-sandbox-python:3.12   # na produção, fixar por digest sha256
 entrypoint: ["python", "-u", "main.py"]   # -u: stdout sem buffer (ADR 0016)
 

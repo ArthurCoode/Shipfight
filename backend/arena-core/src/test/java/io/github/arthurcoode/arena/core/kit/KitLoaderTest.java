@@ -69,6 +69,15 @@ class KitLoaderTest {
     }
 
     @Test
+    void kitSoECompetitivoQuandoDeclarado() {
+        assertThat(TestSupport.kit().ranked()).as("o api-tarefas é público: treino").isFalse();
+        assertThat(load(kitYaml("1.0")).ranked()).as("padrão").isFalse();
+        assertThat(load(kitYaml("1.0") + "\nranked: true\n").ranked()).isTrue();
+        assertThatThrownBy(() -> load(kitYaml("1.0") + "\nranked: \"sim\"\n"))
+                .hasMessageContaining("'ranked' precisa ser true ou false");
+    }
+
+    @Test
     void semKitYaml() {
         assertThatThrownBy(() -> KitLoader.load(dir)).hasMessageContaining("kit.yaml não encontrado");
     }

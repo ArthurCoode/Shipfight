@@ -1,6 +1,7 @@
 // Tipos das respostas da API (espelham os records Java do arena-api).
 
 export type MatchState = 'CREATED' | 'ROUND_ACTIVE' | 'ROUND_EVALUATING' | 'FINISHED' | 'ABANDONED'
+export type MatchMode = 'SOLO_GHOST' | 'DUEL'
 export type Tier = 'JUNIOR' | 'PLENO' | 'SENIOR'
 export type MatchResultCode = 'WIN' | 'LOSS' | 'DRAW' | 'ABANDONED' | null
 
@@ -21,6 +22,7 @@ export interface Kit {
   version: string
   title: string
   language: string
+  ranked: boolean
   rounds: KitRound[]
 }
 
@@ -57,7 +59,7 @@ export interface MatchSnapshot {
   kitId: string
   kitVersion: string
   kitTitle: string
-  mode: string
+  mode: MatchMode
   tier: Tier
   state: MatchState
   currentRound: number | null
@@ -70,6 +72,35 @@ export interface MatchSnapshot {
   myRounds: RoundScoreView[]
   ghost: GhostView | null
   result: MatchResultCode
+  ranked: boolean
+  inviteCode: string | null // só antes do início
+  ready: boolean
+  opponent: OpponentView | null
+}
+
+export interface OpponentView {
+  displayName: string
+  ready: boolean
+  score: number // só as rodadas já fechadas
+  result: MatchResultCode
+}
+
+export interface DuelInvite {
+  matchId: string
+  kitId: string
+  kitTitle: string
+  tier: Tier
+  ranked: boolean
+  hostName: string
+  joined: boolean
+}
+
+export interface Rating {
+  language: string
+  tier: Tier
+  rating: number
+  deviation: number
+  games: number
 }
 
 export interface FeedbackMessage {
@@ -129,6 +160,14 @@ export interface MatchResult {
     finalScore: number
     rounds: { round: number; passed: number; total: number; points: number; atSeconds: number }[]
   } | null
+  mode: MatchMode
+  ranked: boolean
+  opponent: {
+    displayName: string
+    finalScore: number
+    rounds: { round: number; passed: number; total: number; points: number; submissionSeconds: number | null }[]
+  } | null
+  rating: { before: number; after: number } | null
 }
 
 export interface HistoryItem {
@@ -140,4 +179,6 @@ export interface HistoryItem {
   createdAt: string
   finalScore: number | null
   result: MatchResultCode
+  mode: MatchMode
+  opponent: string | null
 }
