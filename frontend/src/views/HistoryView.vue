@@ -31,12 +31,13 @@ const stateLabel: Record<string, string> = {
     <p v-if="!loading && !error && items.length === 0" class="muted">Nenhuma partida ainda. <RouterLink to="/">Jogue a primeira.</RouterLink></p>
     <div v-if="items.length" class="panel">
       <table>
-        <thead><tr><th>Quando</th><th>Desafio</th><th>Faixa</th><th>Situação</th><th>Pontos</th><th></th></tr></thead>
+        <thead><tr><th>Quando</th><th>Desafio</th><th>Faixa</th><th>Adversário</th><th>Situação</th><th>Pontos</th><th></th></tr></thead>
         <tbody>
           <tr v-for="item in items" :key="item.id">
             <td>{{ new Date(item.createdAt).toLocaleString('pt-BR') }}</td>
             <td>{{ item.kitTitle }}</td>
             <td>{{ item.tier }}</td>
+            <td>{{ item.mode === 'DUEL' ? (item.opponent ?? '—') : 'Fantasma' }}</td>
             <td>
               <span v-if="item.result" class="badge" :class="item.result">{{ item.result }}</span>
               <span v-else class="muted">{{ stateLabel[item.state] }}</span>

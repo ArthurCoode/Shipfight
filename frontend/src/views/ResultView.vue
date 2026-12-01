@@ -32,6 +32,18 @@ function ghostRound(round: number) {
   return result.value?.ghost?.rounds.find((r) => r.round === round)
 }
 
+const rivalName = computed(() => result.value?.opponent?.displayName ?? 'Fantasma')
+
+/** Testes do adversário (pessoa ou fantasma) na rodada. */
+function rivalRound(round: number) {
+  const opponent = result.value?.opponent?.rounds.find((r) => r.round === round)
+  if (opponent) {
+    return opponent.submissionSeconds === null ? 'sem submissão' : `${opponent.passed}/${opponent.total}`
+  }
+  const ghost = ghostRound(round)
+  return ghost ? `${ghost.passed}/${ghost.total}` : '—'
+}
+
 function seconds(value: number | null) {
   if (value === null) return '—'
   return `${Math.floor(value / 60)}m${String(value % 60).padStart(2, '0')}s`
@@ -47,12 +59,20 @@ function seconds(value: number | null) {
         <h1>
           <span class="badge" :class="result.result ?? ''" style="font-size: 1rem">{{ headline }}</span>
         </h1>
+        <span v-if="result.rating" class="small">
+          Rating: {{ Number(result.rating.before).toFixed(0) }} → <strong>{{ Number(result.rating.after).toFixed(0) }}</strong>
+        </span>
+        <span v-else-if="result.mode === 'DUEL'" class="muted small">Duelo de treino: o rating não muda. </span>
         <span v-if="result.decidedBy" class="muted small">Decidido {{ decidedBy[result.decidedBy] }}.</span>
       </div>
       <div class="versus">
         <div><span class="muted small">Você</span><strong>{{ Number(result.finalScore).toFixed(2) }}</strong></div>
         <span class="muted">×</span>
-        <div v-if="result.ghost">
+        <div v-if="result.opponent">
+          <span class="muted small">{{ result.opponent.displayName }}</span>
+          <strong>{{ Number(result.opponent.finalScore).toFixed(2) }}</strong>
+        </div>
+        <div v-else-if="result.ghost">
           <span class="muted small">👻 {{ result.ghost.displayName }}</span>
           <strong class="ghost">{{ Number(result.ghost.finalScore).toFixed(2) }}</strong>
         </div>
@@ -62,7 +82,7 @@ function seconds(value: number | null) {
     <div class="panel">
       <table>
         <thead>
-          <tr><th>Rodada</th><th>Testes</th><th>Pontos</th><th>Tempo</th><th>Fantasma</th><th></th></tr>
+          <tr><th>Rodada</th><th>Testes</th><th>Pontos</th><th>Tempo</th><th>{{ rivalName }}</th><th></th></tr>
         </thead>
         <tbody>
           <template v-for="round in result.rounds" :key="round.round">
@@ -75,7 +95,7 @@ function seconds(value: number | null) {
               </td>
               <td>{{ Number(round.points).toFixed(2) }}</td>
               <td>{{ seconds(round.submissionSeconds) }}</td>
-              <td class="ghost">{{ ghostRound(round.round) ? `${ghostRound(round.round)!.passed}/${ghostRound(round.round)!.total}` : '—' }}</td>
+              <td :class="{ ghost: result.ghost }">{{ rivalRound(round.round) }}</td>
               <td>
                 <button v-if="round.cases.length" class="small" @click="open = open === round.round ? null : round.round">
                   {{ open === round.round ? 'Ocultar casos' : 'Ver casos' }}

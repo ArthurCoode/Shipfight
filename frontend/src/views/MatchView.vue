@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError, api } from '../api/http'
+import DuelRoom from '../components/DuelRoom.vue'
 import GhostBar from '../components/GhostBar.vue'
 import SubmissionList from '../components/SubmissionList.vue'
 import UploadDropzone from '../components/UploadDropzone.vue'
@@ -26,6 +27,13 @@ const remaining = computed(() =>
   match.value?.round ? Math.max(0, Date.parse(match.value.round.endsAt) - serverNow.value) : 0)
 const remainingLabel = computed(() => formatRemaining(remaining.value))
 const urgent = computed(() => remaining.value > 0 && remaining.value < 60_000)
+const abandonedMessage = computed(() => {
+  const m = match.value
+  if (m?.result === 'WIN') return `${m.opponent?.displayName} desistiu: você venceu por W.O.`
+  if (m?.result === 'ABANDONED') return 'Você desistiu da partida.'
+  if (!m?.currentRound) return 'A sala foi cancelada antes de começar.'
+  return 'O adversário desistiu antes de você enviar uma submissão válida: partida anulada, sem efeito no rating.'
+})
 const canSubmit = computed(() => match.value?.state === 'ROUND_ACTIVE' && remaining.value > 0)
 
 const rejectMessages: Record<string, string> = {
@@ -42,7 +50,11 @@ onUnmounted(() => store.disconnect())
 watch(() => match.value?.currentRound, async (round) => {
   spec.value = ''
   if (round && match.value) {
-    spec.value = renderMarkdown(await api.get<string>(`/api/matches/${match.value.id}/rounds/${round}/spec`))
+    try {
+      spec.value = renderMarkdown(await api.get<string>(`/api/matches/${match.value.id}/rounds/${round}/spec`))
+    } catch {
+      spec.value = '<p class="error">Não foi possível carregar o enunciado. Recarregue a página.</p>'
+    }
   }
 }, { immediate: true })
 
@@ -52,18 +64,35 @@ watch(() => match.value?.state, (state) => {
   }
 })
 
+const starting = ref(false)
+
 async function start() {
   actionError.value = null
+  starting.value = true
   try {
     await store.start(props.id)
   } catch (e) {
     actionError.value = e instanceof ApiError ? e.message : 'Não foi possível iniciar.'
+  } finally {
+    starting.value = false
   }
 }
 
 async function abandon() {
-  if (confirm('Desistir da partida? As rodadas restantes valem 0.')) {
+  const current = match.value
+  const question = current?.state === 'CREATED'
+    ? 'Cancelar a sala? O convite deixa de valer.'
+    : current?.mode === 'DUEL'
+      ? 'Desistir do duelo? Se o adversário já enviou uma submissão válida, ele vence por W.O.'
+      : 'Desistir da partida? As rodadas restantes valem 0.'
+  if (!confirm(question)) {
+    return
+  }
+  actionError.value = null
+  try {
     await store.abandon(props.id)
+  } catch (e) {
+    actionError.value = e instanceof ApiError ? e.message : 'Não foi possível desistir.'
   }
 }
 
@@ -93,11 +122,13 @@ async function upload(file: File) {
       <li>O relógio é o do servidor. Fechar a aba não pausa nada.</li>
     </ul>
     <p v-if="actionError" class="error">{{ actionError }}</p>
-    <button class="primary" @click="start">Começar a rodada 1</button>
+    <DuelRoom v-if="match.mode === 'DUEL'" :match="match" :busy="starting" @ready="start" @cancel="abandon" />
+    <button v-else class="primary" :disabled="starting" @click="start">Começar a rodada 1</button>
   </section>
 
   <section v-else-if="match.state === 'ABANDONED'" class="panel stack">
-    <h1>Partida abandonada</h1>
+    <h1>{{ match.result === 'WIN' ? 'Vitória por W.O.' : 'Partida encerrada' }}</h1>
+    <p class="muted">{{ abandonedMessage }}</p>
     <RouterLink to="/">Voltar ao lobby</RouterLink>
   </section>
 
@@ -112,6 +143,10 @@ async function upload(file: File) {
       </div>
       <div class="score">
         <span class="muted small">Você</span> <strong>{{ Number(match.myScore).toFixed(2) }}</strong>
+        <template v-if="match.opponent">
+          <span class="muted small"> × {{ match.opponent.displayName }}</span> <strong>{{ Number(match.opponent.score).toFixed(2) }}</strong>
+          <div class="muted small">O placar do adversário atualiza ao fim de cada rodada.</div>
+        </template>
       </div>
     </header>
 
@@ -136,6 +171,7 @@ async function upload(file: File) {
           <h2>Minhas submissões</h2>
           <SubmissionList :submissions="store.submissions" />
         </div>
+        <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
         <button class="danger" @click="abandon">Desistir</button>
       </aside>
     </div>
