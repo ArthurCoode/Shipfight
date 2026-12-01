@@ -2,7 +2,7 @@
 
 > **Para quem é este documento:** para a IA (ou pessoa) que vai implementar o projeto **e** para o Arthur, dono do projeto, que precisa entender cada decisão.
 > **Versão:** 1.1 — 29/11/2026
-> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 aceita no CI (falta só o GIF); Etapa 5 concluída e aceita no CI. A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
+> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 aceita no CI (falta só o GIF); Etapa 5 concluída e aceita no CI; Etapa 6 implementada (aguardando o CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
 > **Regra de ouro:** se algo neste documento parecer ambíguo, **pergunte antes de inventar**. Se precisar mudar uma decisão, registre na seção 17 (Registro de Decisões).
 
 ---
@@ -262,6 +262,7 @@ id: api-tarefas
 version: 1.0.0              # semver; qualquer mudança em testes = nova versão
 title: "API de Tarefas"
 language: python
+ranked: false               # competitivo? ausente = false (ADR 0027)
 runtime_image: arena-sandbox-python:3.12   # na produção, fixar por digest sha256
 entrypoint: ["python", "-u", "main.py"]   # -u: stdout sem buffer (ADR 0016)
 
@@ -557,6 +558,7 @@ CREATED ──start──▶ ROUND_ACTIVE(1) ──prazo──▶ ROUND_EVALUATI
                    ROUND_ACTIVE(3) ──prazo──▶ ROUND_EVALUATING(3) ──▶ FINISHED
 
 Qualquer estado ativo ──abandono──▶ ABANDONED
+CREATED ──sala cancelada──▶ ABANDONED
 ```
 
 - Implementar como **máquina de estados explícita** em `arena-core` (enum + método `transition(event)` que lança exceção em transição inválida). Teste cada transição válida e pelo menos as inválidas principais.
@@ -716,6 +718,8 @@ CREATE TABLE ratings (
 );
 ```
 
+A `V2__duelo_e_rating.sql` acrescenta `invite_code`, `host_id` e `ranked` em `matches`, `ready_at` em `match_players` e a tabela `rating_changes` (ADR 0028).
+
 ### 13.1 Consumo da fila (worker)
 
 ```sql
@@ -774,6 +778,11 @@ Proteção CSRF ligada (token via cookie `XSRF-TOKEN`, padrão do Spring Securit
 | POST | `/api/matches/{id}/abandon` | desistir |
 | GET  | `/api/matches/{id}/result` | resultado final (só em `FINISHED`) |
 | GET  | `/api/matches?mine=true` | histórico |
+| GET | `/api/duels/{code}` | mostra o convite do duelo (ADR 0028) |
+| POST | `/api/duels/{code}/join` | entra no duelo |
+| GET | `/api/me/ratings` | meu rating |
+
+No duelo (`mode: "DUEL"`), `start` significa "estou pronto".
 
 **Snapshot de estado (`GET /api/matches/{id}`):**
 ```json
@@ -799,7 +808,9 @@ Proteção CSRF ligada (token via cookie `XSRF-TOKEN`, padrão do Spring Securit
 | `round.closed` | `{number}` | prazo atingido |
 | `submission.received` | `{submissionId, round, status}` | submissão aceita ou rejeitada |
 | `evaluation.completed` | `{submissionId, passed, total, score, cases:[{name, status}]}` | worker terminou |
-| `match.finished` | `{finalScore, ghostScore, result}` | fim |
+| `match.finished` | `{finalScore, ghostScore ou opponentScore, result}` | fim |
+
+No duelo, `submission.received`, `evaluation.completed` e o snapshot vão **só** para o dono (ADR 0028).
 
 O cliente **sempre** pode se recuperar com `GET /api/matches/{id}`. O SSE é otimização, não fonte da verdade.
 
@@ -979,6 +990,7 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 | 0025 | Agendador idempotente, placar congelado no fechamento, fantasmas sintéticos/reais, SSE após commit, cronômetro monotônico | Partida jogável e placar imutável |
 | 0026 | Feedback por regras com entrada restrita (nome+status), `hints.yaml`, métricas da 14.5 e painel Grafana opcional | Explicar a falha sem revelar os testes |
 | 0027 | Código aberto (Apache-2.0); kits de treino públicos e kits competitivos em repositório privado | Os testes do `api-tarefas` já são públicos |
+| 0028 | Duelo por convite, snapshot e SSE por jogador, W.O., Glicko-2 só em kit competitivo | Nenhum jogador vê a rodada do outro; rating aplicado uma vez |
 
 ### Decisões em aberto
 

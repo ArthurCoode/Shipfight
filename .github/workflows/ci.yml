@@ -40,6 +40,12 @@ jobs:
           npm test
           npm run build
 
+      - name: Nenhum kit competitivo no repositório público (ADR 0027)
+        run: |
+          if grep -rniE '^[[:space:]]*"?ranked"?[[:space:]]*:[[:space:]]*"?true' --include=kit.yaml kits; then
+            echo "::error::kit competitivo não pode ficar neste repositório"; exit 1
+          fi
+
       - name: Valida o kit com o avaliador Python (referência do contrato)
         run: |
           python -m pip install --quiet pyyaml

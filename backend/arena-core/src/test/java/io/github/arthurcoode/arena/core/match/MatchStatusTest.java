@@ -50,6 +50,11 @@ class MatchStatusTest {
     }
 
     @Test
+    void salaCanceladaAntesDeComecar() {
+        assertThat(MatchStatus.created(3).transition(ABANDON)).isEqualTo(status(ABANDONED, 0));
+    }
+
+    @Test
     void transicaoNaoAlteraOStatusOriginal() {
         MatchStatus created = MatchStatus.created(3);
         created.transition(START);
@@ -64,8 +69,8 @@ class MatchStatusTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = MatchEvent.class, names = "START", mode = EnumSource.Mode.EXCLUDE)
-    void criadaSoAceitaStart(MatchEvent event) {
+    @EnumSource(value = MatchEvent.class, names = {"START", "ABANDON"}, mode = EnumSource.Mode.EXCLUDE)
+    void criadaSoAceitaStartECancelamento(MatchEvent event) {
         assertThatThrownBy(() -> MatchStatus.created(3).transition(event))
                 .isInstanceOf(InvalidTransitionException.class);
     }

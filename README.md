@@ -16,6 +16,7 @@ Código aberto sob [Apache-2.0](LICENSE). Veja [como contribuir](CONTRIBUTING.md
 | **3 — API, persistência e fila** | Concluída: `arena-api` + `arena-worker` + Compose; critérios de aceite passando no CI ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)) |
 | **4 — Partida solo contra fantasma** | Concluída e passando no CI: agendador, placar, fantasmas, SSE e frontend Vue ([ADR 0025](docs/decisions/0025-partida-solo-tempo-real-e-frontend.md)). **Falta só o GIF** (gravação manual) |
 | **5 — Feedback e observabilidade** | Concluída: feedback por regras + `hints.yaml`, métricas da seção 14.5 e painel Grafana ([ADR 0026](docs/decisions/0026-feedback-por-regras-e-observabilidade.md)), passando no CI |
+| **6 — Duelo 1v1** | Implementada: convite, início sincronizado, W.O., isolamento entre jogadores e Glicko-2 ([ADR 0028](docs/decisions/0028-duelo-por-convite-e-rating.md)); aguardando o CI |
 
 ## Estrutura
 
@@ -48,6 +49,28 @@ arena/
 └── tools/
     └── arena_local.py      # avaliador local (protótipo do harness)
 ```
+
+## Duelo 1v1 (Etapa 6)
+
+No lobby, **Desafiar alguém** abre uma sala e gera um link de convite. O adversário entra, os dois clicam em **Estou pronto** e a rodada 1 começa para ambos com o mesmo prazo.
+
+- Durante a rodada, ninguém vê o placar nem as submissões do outro. O placar do adversário aparece quando a rodada fecha.
+- Quem desiste perde por W.O. se o outro já tiver uma submissão válida. Senão, a partida é anulada.
+- O rating (Glicko-2, por linguagem e faixa) só muda em **kit competitivo**. O `api-tarefas` é de treino.
+
+| Método | Rota | |
+|---|---|---|
+| POST | `/api/matches` | `mode: "DUEL"` abre a sala; o `inviteCode` vem no snapshot |
+| GET | `/api/duels/{code}` | mostra o convite, sem ocupar a vaga |
+| POST | `/api/duels/{code}/join` | entra; 409 `DUEL_FULL` |
+| POST | `/api/matches/{id}/start` | no duelo, "estou pronto" |
+| GET | `/api/me/ratings` | o próprio rating |
+
+| Critério de aceite | Teste |
+|---|---|
+| Glicko-2 contra o exemplo do artigo de Glickman | `Glicko2Test.exemploDoArtigoDeGlickman` |
+| Duas sessões jogando a mesma partida | `DuelSseHttpTest` (duas sessões HTTP) e execução manual com dois navegadores, Compose e worker reais |
+| Abandono, resultado e desempate | `DuelTest` |
 
 ## Feedback e observabilidade (Etapa 5)
 

@@ -23,11 +23,13 @@ public record Kit(
         List<String> entrypoint,
         KitLimits limits,
         List<KitRound> rounds,
-        Map<String, String> hints) {
+        Map<String, String> hints,
+        boolean ranked) {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
-    /** @param hints dicas por nome de caso ({@code hints.yaml}, opcional; seção 15) */
+    /** @param hints dicas por nome de caso ({@code hints.yaml}, opcional; seção 15)
+     *  @param ranked kit competitivo: os duelos valem rating (ADR 0027) */
     public Kit {
         entrypoint = List.copyOf(entrypoint);
         rounds = List.copyOf(rounds);
