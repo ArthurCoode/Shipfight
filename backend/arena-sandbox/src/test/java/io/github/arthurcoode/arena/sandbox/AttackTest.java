@@ -157,10 +157,25 @@ class AttackTest {
         assertThat(evaluate("no-flush", 1).passed()).as("um job novo roda normalmente").isEqualTo(1);
     }
 
+    /**
+     * O que importa é o limite, não o modo de morrer: conforme o runtime e a carga, o processo
+     * cai na hora (CRASHED) ou demora a ser encerrado (TIMEOUT); a seção 11.4 aceita os dois. Só
+     * conferir o status deixaria o teste vazio (um TIMEOUT aconteceria até sem limite), por isso
+     * ele mede no stderr quanto o ataque conseguiu ocupar.
+     */
     @Test
-    void alocar2GbMataOProcesso() {
-        EvaluationResult result = evaluate("memory", 1);
-        assertThat(result.cases().getFirst().status()).isEqualTo(CaseStatus.CRASHED);
+    void alocar2GbEBarradoPeloLimiteDeMemoria() {
+        int limitMb = SandboxTestSupport.kitLimits().memoryMb();
+        Attempt attempt = attempt("memory");
+
+        assertThat(attempt.data()).as("2 GB não podem caber: %s", attempt).isNull();
+        assertThat(attempt.failure()).isIn(CaseStatus.CRASHED, CaseStatus.TIMEOUT);
+        int reachedMb = attempt.stderr().lines().filter(line -> line.startsWith("mb "))
+                .mapToInt(line -> Integer.parseInt(line.substring(3).strip())).max().orElse(0);
+        assertThat(reachedMb).as("MB ocupados: %s", attempt).isPositive().isLessThanOrEqualTo(limitMb);
+
+        assertThat(DOCKER.available()).as("daemon do Docker continua respondendo").isTrue();
+        assertThat(evaluate("no-flush", 1).passed()).as("um job novo roda normalmente").isEqualTo(1);
     }
 
     @Test

@@ -6,3 +6,5 @@ __pycache__/
 target/
 node_modules/
 *.zip
+# Kits competitivos são secretos e vivem em outro repositório (ADR 0027).
+/arena-kits/

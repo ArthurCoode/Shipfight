@@ -1,11 +1,23 @@
-"""Ataque: alocar 2 GB. Esperado: morto por falta de memória (CRASHED)."""
+"""Ataque: alocar 2 GB. Esperado: barrado pelo --memory; o host segue normal.
+
+Aloca em blocos e registra no stderr quanto já ocupou ("mb N"). Assim o teste sabe até onde o
+ataque chegou mesmo que o processo seja morto (CRASHED) ou demore a morrer (TIMEOUT).
+"""
 import json
 import sys
 
+BLOCK_MB = 16
+
 
 def attack():
-    data = b"x" * (2 * 1024 ** 3)  # bytes copia de verdade: as páginas são ocupadas
-    return {"allocated": len(data)}
+    blocks = []
+    allocated = 0
+    while allocated < 2048:
+        blocks.append(b"x" * (BLOCK_MB * 1024 ** 2))  # preenche: as páginas são ocupadas de verdade
+        allocated += BLOCK_MB
+        sys.stderr.write(f"mb {allocated}\n")
+        sys.stderr.flush()
+    return {"allocated": allocated}
 
 
 for line in sys.stdin:
