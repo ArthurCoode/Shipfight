@@ -10,6 +10,7 @@ import io.github.arthurcoode.arena.core.feedback.CaseOutcome;
 import io.github.arthurcoode.arena.core.feedback.FeedbackEngine;
 import io.github.arthurcoode.arena.core.feedback.FeedbackMessage;
 import io.github.arthurcoode.arena.api.kit.KitCatalog;
+import io.github.arthurcoode.arena.api.rating.RatingService;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.TestKind;
 import io.github.arthurcoode.arena.core.match.MatchEvent;
@@ -50,11 +51,15 @@ public class MatchService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final FeedbackService feedback;
+    private final DuelService duels;
+    private final RatingService ratings;
 
     public MatchService(MatchRepository matches, MatchPlayerRepository players, MatchRoundRepository rounds,
                         KitCatalog catalog, GhostService ghosts, MatchSnapshots snapshots, MatchScoring scoring,
                         ArenaProperties properties, ApplicationEventPublisher events, JdbcTemplate jdbc, Clock clock,
-                        FeedbackService feedback) {
+                        FeedbackService feedback, DuelService duels, RatingService ratings) {
+        this.duels = duels;
+        this.ratings = ratings;
         this.feedback = feedback;
         this.matches = matches;
         this.players = players;
@@ -71,53 +76,68 @@ public class MatchService {
 
     @Transactional
     public UUID create(ArenaUser user, String kitId, Tier tier, MatchMode mode) {
-        if (mode != MatchMode.SOLO_GHOST) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "MODE_NOT_AVAILABLE",
-                    "o modo " + mode + " ainda não está disponível (MVP: SOLO_GHOST)");
-        }
         KitCatalog.LoadedKit kit = catalog.active(kitId);
         UUID id = UUID.randomUUID();
         MatchEntity match = new MatchEntity(id, kit.versionId(), mode, tier, clock.instant());
-        match.setGhostRunId(ghosts.choose(kit.versionId(), tier).orElse(null));
+        if (mode == MatchMode.DUEL) {
+            match.openDuel(DuelService.newInviteCode(), user.id(), kit.kit().ranked());
+        } else {
+            match.setGhostRunId(ghosts.choose(kit.versionId(), tier).orElse(null));
+        }
         matches.save(match);
         players.save(new MatchPlayerEntity(id, user.id()));
         return id;
     }
 
-    /** Inicia a rodada 1: o prazo é calculado pelo relógio do servidor, nunca pelo cliente. */
+    /**
+     * Inicia a rodada 1: o prazo é calculado pelo relógio do servidor, nunca pelo cliente. No duelo,
+     * cada jogador sinaliza "pronto" e o segundo dispara o início, igual para os dois.
+     */
     @Transactional
     public MatchSnapshots.MatchSnapshot start(ArenaUser user, UUID matchId) {
-        MatchEntity match = loadForPlayer(user, matchId);
+        MatchEntity match = lockForPlayer(user, matchId);
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
         MatchStatus next = match.status(kit.rounds().size()).transition(MatchEvent.START);
         Instant now = clock.instant();
+        if (match.getMode() == MatchMode.DUEL && !duels.markReady(matchId, user.id(), now)) {
+            events.publishEvent(MatchChanged.state(matchId));
+            return snapshots.load(matchId, user.id());
+        }
         Instant endsAt = now.plus(properties.roundDuration(kit.round(1).durationSeconds()));
         match.apply(next);
         match.markStarted(now);
         rounds.save(new MatchRoundEntity(matchId, 1, now, endsAt));
         matches.saveAndFlush(match); // flush aqui: um conflito de @Version vira 409 nesta requisição
-        events.publishEvent(new MatchChanged(matchId, "round.started",
+        events.publishEvent(MatchChanged.toAll(matchId, "round.started",
                 Map.of("number", 1, "startsAt", now, "endsAt", endsAt, "serverTime", now)));
-        return snapshots.load(matchId);
+        return snapshots.load(matchId, user.id());
     }
 
-    /** Desistência explícita (seção 12.2). Fechar a aba NÃO pausa nada. */
+    /** Desistência explícita (seção 12.2). Antes do início, cancela a sala. Fechar a aba NÃO pausa nada. */
     @Transactional
     public MatchSnapshots.MatchSnapshot abandon(ArenaUser user, UUID matchId) {
-        MatchEntity match = loadForPlayer(user, matchId);
+        MatchEntity match = lockForPlayer(user, matchId);
+        duels.lockPlayers(matchId);
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
+        boolean started = match.getState() != MatchState.CREATED;
+        Instant now = clock.instant();
         match.apply(match.status(kit.rounds().size()).transition(MatchEvent.ABANDON));
-        match.markFinished(clock.instant());
-        jdbc.update("UPDATE match_players SET result = 'ABANDONED' WHERE match_id = ? AND user_id = ?", matchId, user.id());
-        matches.saveAndFlush(match);
+        match.markFinished(now);
+        matches.saveAndFlush(match); // antes do rating: um conflito de @Version desfaz tudo
+        if (started) {
+            jdbc.update("UPDATE match_players SET result = 'ABANDONED' WHERE match_id = ? AND user_id = ?", matchId, user.id());
+            if (match.getMode() == MatchMode.DUEL) {
+                duels.forfeit(match, kit, user.id(), now);
+            }
+        }
         events.publishEvent(MatchChanged.state(matchId));
-        return snapshots.load(matchId);
+        return snapshots.load(matchId, user.id());
     }
 
     @Transactional(readOnly = true)
     public MatchSnapshots.MatchSnapshot snapshot(ArenaUser user, UUID matchId) {
         loadForPlayer(user, matchId);
-        return snapshots.load(matchId);
+        return snapshots.load(matchId, user.id());
     }
 
     // ---------- resultado e histórico ----------
@@ -135,8 +155,17 @@ public class MatchService {
     public record GhostResult(String displayName, boolean synthetic, BigDecimal finalScore, List<GhostRound> rounds) {
     }
 
+    /** Do adversário: placar e testes por rodada. Nunca o código nem os casos dele (seção 11.5). */
+    public record OpponentRound(int round, int passed, int total, BigDecimal points, Long submissionSeconds) {
+    }
+
+    public record OpponentResult(String displayName, BigDecimal finalScore, List<OpponentRound> rounds) {
+    }
+
     public record MatchResult(UUID id, String kitTitle, Tier tier, BigDecimal finalScore, BigDecimal maxScore,
-                              String result, String decidedBy, List<RoundResult> rounds, GhostResult ghost) {
+                              String result, String decidedBy, List<RoundResult> rounds, GhostResult ghost,
+                              MatchMode mode, boolean ranked, OpponentResult opponent,
+                              RatingService.RatingChange rating) {
     }
 
     /** Resultado final (seção 14.3): só com a partida FINISHED. Mostra o NOME do caso e o status, nunca o esperado. */
@@ -178,20 +207,35 @@ public class MatchService {
             decidedBy = TieBreaker.decide(MatchScoring.playerResult(kit, outcomes), ghosts.asPlayer(ghost, kit))
                     .decidedBy().name();
         }
+        OpponentResult opponent = null;
+        if (match.getMode() == MatchMode.DUEL) {
+            long opponentId = duels.playerIds(matchId).stream().filter(id -> !id.equals(user.id())).findFirst().orElseThrow();
+            List<MatchScoring.RoundOutcome> theirs = scoring.outcomes(matchId, opponentId, kit, times.starts(), times.closes());
+            opponent = new OpponentResult(
+                    jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, opponentId),
+                    MatchScoring.finalScore(theirs),
+                    theirs.stream().map(o -> new OpponentRound(o.round(), o.score().passed(), o.score().total(),
+                            o.score().displayPoints(), o.seconds())).toList());
+            decidedBy = TieBreaker.decide(MatchScoring.playerResult(kit, outcomes), MatchScoring.playerResult(kit, theirs))
+                    .decidedBy().name();
+        }
         String result = jdbc.queryForObject("SELECT result FROM match_players WHERE match_id = ? AND user_id = ?",
                 String.class, matchId, user.id());
         return new MatchResult(matchId, kit.title(), match.getTier(), MatchScoring.finalScore(outcomes), kit.maxScore(),
-                result, decidedBy, roundResults, ghostResult);
+                result, decidedBy, roundResults, ghostResult, match.getMode(), match.isRanked(), opponent,
+                ratings.change(matchId, user.id()).orElse(null));
     }
 
     public record HistoryItem(UUID id, String kitId, String kitTitle, Tier tier, String state, Instant createdAt,
-                              BigDecimal finalScore, String result) {
+                              BigDecimal finalScore, String result, MatchMode mode, String opponent) {
     }
 
     @Transactional(readOnly = true)
     public List<HistoryItem> history(ArenaUser user) {
         return jdbc.query("""
-                SELECT m.id, kv.kit_id, k.title, m.tier, m.state, m.created_at, p.final_score, p.result
+                SELECT m.id, kv.kit_id, k.title, m.tier, m.state, m.created_at, p.final_score, p.result, m.mode,
+                       (SELECT u.display_name FROM match_players o JOIN users u ON u.id = o.user_id
+                        WHERE o.match_id = m.id AND o.user_id <> p.user_id) AS opponent
                 FROM matches m
                 JOIN match_players p ON p.match_id = m.id
                 JOIN kit_versions kv ON kv.id = m.kit_version_id
@@ -201,7 +245,8 @@ public class MatchService {
                 LIMIT 100
                 """, (rs, n) -> new HistoryItem(rs.getObject("id", UUID.class), rs.getString("kit_id"),
                 rs.getString("title"), Tier.valueOf(rs.getString("tier")), rs.getString("state"),
-                rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("final_score"), rs.getString("result")),
+                rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("final_score"), rs.getString("result"),
+                MatchMode.valueOf(rs.getString("mode")), rs.getString("opponent")),
                 user.id());
     }
 
@@ -228,6 +273,15 @@ public class MatchService {
             throw ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada");
         }
         return matches.findById(matchId).orElseThrow(() -> ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada"));
+    }
+
+    /**
+     * Como {@link #loadForPlayer}, mas trava a partida ANTES de ler: quem decide algo a partir do
+     * estado (os dois prontos? já abandonada?) precisa do estado mais recente.
+     */
+    private MatchEntity lockForPlayer(ArenaUser user, UUID matchId) {
+        duels.lockMatch(matchId);
+        return loadForPlayer(user, matchId);
     }
 
     private Kit startedRoundKit(ArenaUser user, UUID matchId, int round) {

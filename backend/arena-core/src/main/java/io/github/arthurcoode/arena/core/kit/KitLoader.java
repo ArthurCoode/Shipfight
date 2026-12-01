@@ -63,7 +63,19 @@ public final class KitLoader {
                 entrypoint(config.get("entrypoint")),
                 limits(config.get("limits")),
                 rounds(config.get("rounds")),
-                hints(root.resolve("hints.yaml")));
+                hints(root.resolve("hints.yaml")),
+                ranked(config.get("ranked")));
+    }
+
+    /** Ausente = treino: esquecer o campo nunca torna competitivo um kit público (ADR 0027). */
+    private static boolean ranked(JsonNode node) {
+        if (node == null) {
+            return false;
+        }
+        if (!node.isBoolean()) {
+            throw new KitException("kit.yaml: 'ranked' precisa ser true ou false");
+        }
+        return node.booleanValue();
     }
 
     /** {@code hints.yaml}: mapa "nome do caso" → "dica". Opcional. */

@@ -9,12 +9,14 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 /**
- * As conexões SSE abertas, por partida (seção 14.4).
+ * As conexões SSE abertas, por partida e jogador (seção 14.4).
  *
  * <p>O SSE é uma OTIMIZAÇÃO, não a fonte da verdade: se um evento se perder (conexão caiu,
  * instância diferente da API), o cliente se recupera com {@code GET /api/matches/{id}}.
@@ -26,24 +28,42 @@ public class MatchEventBus {
     /** O navegador reconecta sozinho quando a conexão expira (EventSource). */
     private static final Duration EMITTER_TIMEOUT = Duration.ofMinutes(30);
 
-    private final Map<UUID, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
+    private record Connection(long userId, SseEmitter emitter) {
+    }
 
-    public SseEmitter subscribe(UUID matchId) {
+    private final Map<UUID, List<Connection>> connections = new ConcurrentHashMap<>();
+
+    public SseEmitter subscribe(UUID matchId, long userId) {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT.toMillis());
-        List<SseEmitter> list = emitters.computeIfAbsent(matchId, id -> new CopyOnWriteArrayList<>());
-        list.add(emitter);
-        Runnable remove = () -> {
-            list.remove(emitter);
-            emitters.computeIfPresent(matchId, (id, current) -> current.isEmpty() ? null : current);
-        };
+        Connection connection = new Connection(userId, emitter);
+        // add dentro do compute: senão a lista poderia ser removida (vazia) entre criar e adicionar.
+        connections.compute(matchId, (id, current) -> {
+            List<Connection> list = current == null ? new CopyOnWriteArrayList<>() : current;
+            list.add(connection);
+            return list;
+        });
+        Runnable remove = () -> connections.computeIfPresent(matchId, (id, current) -> {
+            current.remove(connection);
+            return current.isEmpty() ? null : current;
+        });
         emitter.onCompletion(remove);
         emitter.onTimeout(remove);
         emitter.onError(error -> remove.run());
         return emitter;
     }
 
-    public void send(UUID matchId, String event, Object data) {
-        for (SseEmitter emitter : emitters.getOrDefault(matchId, List.of())) {
+    /** Jogadores com conexão aberta nesta partida. */
+    public Set<Long> connectedUsers(UUID matchId) {
+        return connections.getOrDefault(matchId, List.of()).stream().map(Connection::userId).collect(Collectors.toSet());
+    }
+
+    /** Envia a UM jogador. Não existe "enviar à partida": quem chama decide o que cada um pode ver. */
+    public void send(UUID matchId, long userId, String event, Object data) {
+        for (Connection connection : connections.getOrDefault(matchId, List.of())) {
+            if (connection.userId() != userId) {
+                continue;
+            }
+            SseEmitter emitter = connection.emitter();
             try {
                 emitter.send(SseEmitter.event().name(event).data(data, MediaType.APPLICATION_JSON));
             } catch (IOException | IllegalStateException e) {
@@ -55,7 +75,8 @@ public class MatchEventBus {
     /** Heartbeat (comentário ": ping") a cada 15 s: mantém proxies e o navegador com a conexão viva. */
     @Scheduled(fixedRate = 15_000)
     public void heartbeat() {
-        emitters.forEach((matchId, list) -> list.forEach(emitter -> {
+        connections.forEach((matchId, list) -> list.forEach(connection -> {
+            SseEmitter emitter = connection.emitter();
             try {
                 emitter.send(SseEmitter.event().comment("ping"));
             } catch (IOException | IllegalStateException e) {
@@ -65,6 +86,6 @@ public class MatchEventBus {
     }
 
     public int connections(UUID matchId) {
-        return emitters.getOrDefault(matchId, List.of()).size();
+        return connections.getOrDefault(matchId, List.of()).size();
     }
 }
