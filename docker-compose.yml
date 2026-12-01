@@ -39,7 +39,12 @@ services:
       # Só para demonstração/GIF: ex. ARENA_ROUND_DURATION_OVERRIDE=60s encurta todas as rodadas.
       ARENA_ROUND_DURATION_OVERRIDE: ${ARENA_ROUND_DURATION_OVERRIDE:-}
     volumes:
-      - ./kits:/kits:ro
+      # Kits de fora do repositório (ADR 0027): ARENA_KITS_DIR. "bind" explícito, senão um
+      # caminho como "kits" seria lido como nome de volume.
+      - type: bind
+        source: ${ARENA_KITS_DIR:-./kits}
+        target: /kits
+        read_only: true
     ports:
       - "127.0.0.1:${ARENA_API_PORT:-8080}:8080"
     depends_on:
