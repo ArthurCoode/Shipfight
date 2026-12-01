@@ -4,6 +4,8 @@ Plataforma de duelos curtos de programação. O jogador evolui um projeto em 3 r
 
 Especificação completa: [`ESPEC-ARENA.md`](ESPEC-ARENA.md). Decisões técnicas: [`docs/decisions/`](docs/decisions/).
 
+Código aberto sob [Apache-2.0](LICENSE). Veja [como contribuir](CONTRIBUTING.md) e a [política de segurança](SECURITY.md). O kit `api-tarefas` é de **treino**: os testes ocultos dele são públicos de propósito ([ADR 0027](docs/decisions/0027-codigo-aberto-e-kits-competitivos.md)).
+
 ## Status
 
 | Etapa | Situação |
@@ -13,7 +15,7 @@ Especificação completa: [`ESPEC-ARENA.md`](ESPEC-ARENA.md). Decisões técnica
 | **2 — Runner isolado (gVisor)** | Concluída: `arena-sandbox` + 11 testes de ataque passando **com gVisor no CI** ([ADR 0022](docs/decisions/0022-sandbox.md)) |
 | **3 — API, persistência e fila** | Concluída: `arena-api` + `arena-worker` + Compose; critérios de aceite passando no CI ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)) |
 | **4 — Partida solo contra fantasma** | Concluída e passando no CI: agendador, placar, fantasmas, SSE e frontend Vue ([ADR 0025](docs/decisions/0025-partida-solo-tempo-real-e-frontend.md)). **Falta só o GIF** (gravação manual) |
-| **5 — Feedback e observabilidade** | Implementada: feedback por regras + `hints.yaml`, métricas da seção 14.5 e painel Grafana ([ADR 0026](docs/decisions/0026-feedback-por-regras-e-observabilidade.md)); aguardando o CI |
+| **5 — Feedback e observabilidade** | Concluída: feedback por regras + `hints.yaml`, métricas da seção 14.5 e painel Grafana ([ADR 0026](docs/decisions/0026-feedback-por-regras-e-observabilidade.md)), passando no CI |
 
 ## Estrutura
 
@@ -41,7 +43,7 @@ arena/
 │       ├── spec/           # enunciados das rodadas
 │       ├── starter/        # o que o jogador recebe
 │       ├── tests/public/   # testes que o jogador vê (não pontuam)
-│       ├── tests/hidden/   # testes que pontuam (NUNCA saem do servidor)
+│       ├── tests/hidden/   # testes que pontuam (públicos só porque este kit é de treino)
 │       └── reference/      # solução de referência (valida o kit)
 └── tools/
     └── arena_local.py      # avaliador local (protótipo do harness)

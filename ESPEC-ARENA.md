@@ -2,7 +2,7 @@
 
 > **Para quem é este documento:** para a IA (ou pessoa) que vai implementar o projeto **e** para o Arthur, dono do projeto, que precisa entender cada decisão.
 > **Versão:** 1.1 — 29/11/2026
-> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 aceita no CI (falta só o GIF); Etapa 5 implementada (aguardando o CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
+> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 aceita no CI (falta só o GIF); Etapa 5 concluída e aceita no CI. A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
 > **Regra de ouro:** se algo neste documento parecer ambíguo, **pergunte antes de inventar**. Se precisar mudar uma decisão, registre na seção 17 (Registro de Decisões).
 
 ---
@@ -200,10 +200,9 @@ O `EventSource` do navegador **não permite enviar headers customizados**, entã
 ```
 arena/
 ├── README.md
+├── ESPEC-ARENA.md              # este documento
 ├── docker-compose.yml          # Postgres + arena-api (o worker roda no host)
 ├── docs/
-│   ├── ESPEC-ARENA.md          # este documento
-│   ├── architecture.md         # diagramas e explicação
 │   └── decisions/              # ADRs (0001-..., 0002-...)
 ├── backend/
 │   ├── pom.xml                 # pai multi-módulo
@@ -248,7 +247,7 @@ kits/api-tarefas/
 │   │   ├── round-1.jsonl
 │   │   ├── round-2.jsonl
 │   │   └── round-3.jsonl
-│   └── hidden/              # NUNCA sai do servidor; pontua
+│   └── hidden/              # NUNCA sai do servidor em kit competitivo (ADR 0027); pontua
 │       ├── round-1.jsonl
 │       ├── round-2.jsonl
 │       └── round-3.jsonl
@@ -979,6 +978,7 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 | 0024 | API/worker/fila: módulo `arena-schema`, JPA + SQL explícito na fila, fencing, códigos HTTP da submissão | "Exatamente uma vez" e auditoria de LATE/REJECTED |
 | 0025 | Agendador idempotente, placar congelado no fechamento, fantasmas sintéticos/reais, SSE após commit, cronômetro monotônico | Partida jogável e placar imutável |
 | 0026 | Feedback por regras com entrada restrita (nome+status), `hints.yaml`, métricas da 14.5 e painel Grafana opcional | Explicar a falha sem revelar os testes |
+| 0027 | Código aberto (Apache-2.0); kits de treino públicos e kits competitivos em repositório privado | Os testes do `api-tarefas` já são públicos |
 
 ### Decisões em aberto
 
