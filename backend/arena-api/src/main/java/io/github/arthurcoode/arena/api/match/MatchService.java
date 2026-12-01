@@ -77,6 +77,10 @@ public class MatchService {
     @Transactional
     public UUID create(ArenaUser user, String kitId, Tier tier, MatchMode mode) {
         KitCatalog.LoadedKit kit = catalog.active(kitId);
+        if (mode == MatchMode.DUEL) {
+            limit(user, 3, "TOO_MANY_OPEN_DUELS", "você já tem 3 salas abertas; cancele uma antes",
+                    "SELECT count(*) FROM matches WHERE host_id = ? AND state = 'CREATED'");
+        }
         UUID id = UUID.randomUUID();
         MatchEntity match = new MatchEntity(id, kit.versionId(), mode, tier, clock.instant());
         if (mode == MatchMode.DUEL) {
@@ -98,6 +102,11 @@ public class MatchService {
         MatchEntity match = lockForPlayer(user, matchId);
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
         MatchStatus next = match.status(kit.rounds().size()).transition(MatchEvent.START);
+        // Cada partida ativa dá direito a 30 submissões na fila: sem teto, um usuário a monopolizaria.
+        limit(user, 3, "TOO_MANY_ACTIVE_MATCHES", "você já tem 3 partidas em andamento", """
+                SELECT count(*) FROM matches m JOIN match_players p ON p.match_id = m.id
+                WHERE p.user_id = ? AND m.state IN ('ROUND_ACTIVE', 'ROUND_EVALUATING')
+                """);
         Instant now = clock.instant();
         if (match.getMode() == MatchMode.DUEL && !duels.markReady(matchId, user.id(), now)) {
             events.publishEvent(MatchChanged.state(matchId));
@@ -273,6 +282,15 @@ public class MatchService {
             throw ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada");
         }
         return matches.findById(matchId).orElseThrow(() -> ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada"));
+    }
+
+    /** Trava a linha do usuário antes de contar: requisições simultâneas não passam juntas do teto. */
+    private void limit(ArenaUser user, int max, String code, String detail, String countSql) {
+        jdbc.queryForList("SELECT 1 FROM users WHERE id = ? FOR NO KEY UPDATE", user.id());
+        Integer count = jdbc.queryForObject(countSql, Integer.class, user.id());
+        if (count != null && count >= max) {
+            throw ApiException.conflict(code, detail);
+        }
     }
 
     /**

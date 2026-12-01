@@ -18,6 +18,7 @@ export const useMatchStore = defineStore('match', () => {
   const connected = ref(false)
   const error = ref<string | null>(null)
   let source: EventSource | null = null
+  let retry: ReturnType<typeof setTimeout> | undefined
 
   const matchId = computed(() => snapshot.value?.id ?? null)
 
@@ -51,6 +52,11 @@ export const useMatchStore = defineStore('match', () => {
     }
     source.onerror = () => {
       connected.value = false // o EventSource reconecta sozinho; o onopen recarrega o estado
+      // Menos quando o servidor RECUSA (ex.: 429): aí ele desiste de vez, e nós tentamos mais tarde.
+      if (source?.readyState === EventSource.CLOSED) {
+        clearTimeout(retry)
+        retry = setTimeout(() => connect(id), 15_000)
+      }
     }
     source.addEventListener('match.state', (event) => {
       applySnapshot(JSON.parse((event as MessageEvent).data))
@@ -61,6 +67,7 @@ export const useMatchStore = defineStore('match', () => {
   }
 
   function disconnect() {
+    clearTimeout(retry)
     source?.close()
     source = null
     connected.value = false

@@ -30,6 +30,7 @@ class DockerSandboxLauncherTest {
                 "--runtime=runsc",
                 "--network=none",
                 "--read-only",
+                "--ipc=none", "--log-driver=none", "--pull=never",
                 "/tmp:rw,size=16m,noexec",
                 "--memory=256m", "--memory-swap=256m",
                 "--cpus=0.5",

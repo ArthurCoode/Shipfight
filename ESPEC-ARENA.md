@@ -1,8 +1,8 @@
-# Arena — Especificação Técnica do MVP
+# Shipfight — Especificação Técnica do MVP
 
 > **Para quem é este documento:** para a IA (ou pessoa) que vai implementar o projeto **e** para o Arthur, dono do projeto, que precisa entender cada decisão.
 > **Versão:** 1.1 — 29/11/2026
-> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 aceita no CI (falta só o GIF); Etapa 5 concluída e aceita no CI; Etapa 6 implementada (aguardando o CI). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
+> **Status:** em desenvolvimento. Etapa 0 com kit e avaliador local prontos (piloto pendente); Etapas 1, 2 e 3 concluídas e aceitas no CI; Etapa 4 aceita no CI (falta só o GIF); Etapa 5 concluída e aceita no CI; Etapa 6 concluída e aceita no CI; Etapa 7 com o código pronto (faltam deploy, beta e assinatura da revisão). A v1.1 incorpora as decisões 0015–0020 (aceitas; ver seção 17).
 > **Regra de ouro:** se algo neste documento parecer ambíguo, **pergunte antes de inventar**. Se precisar mudar uma decisão, registre na seção 17 (Registro de Decisões).
 
 ---
@@ -33,7 +33,7 @@
 
 ## 1. Briefing para a IA desenvolvedora
 
-Você vai construir a **Arena**, uma plataforma de duelos curtos de programação. O projeto é de **portfólio**: o valor está na qualidade da engenharia (execução segura de código, fila assíncrona, pontuação reproduzível), e não na quantidade de telas.
+Você vai construir o **Shipfight** (codinome interno: `arena`; ADR 0029), uma plataforma de duelos curtos de programação. O projeto é de **portfólio**: o valor está na qualidade da engenharia (execução segura de código, fila assíncrona, pontuação reproduzível), e não na quantidade de telas.
 
 ### Como trabalhar
 
@@ -485,6 +485,9 @@ O worker sobe o container chamando o Docker CLI via `ProcessBuilder` (mais simpl
 docker run --rm -i \
   --runtime=runsc \                 # gVisor: kernel em espaço de usuário
   --network=none \                  # sem rede
+  --ipc=none \                      # sem /dev/shm (ADR 0029)
+  --log-driver=none \               # saída hostil não vai para o disco do host
+  --pull=never \                    # nunca baixa imagem desconhecida
   --read-only \                     # sistema de arquivos só leitura
   --tmpfs /tmp:rw,size=16m,noexec \ # único lugar gravável, pequeno, sem execução
   --memory=256m --memory-swap=256m \# sem swap extra
@@ -538,7 +541,7 @@ Crie submissões maliciosas em `backend/arena-sandbox/src/test/resources/attacks
 
 ### 11.5 Outras regras de integridade
 
-- Rate limit: 10 submissões por rodada; 30 requisições por minuto por usuário na API.
+- Rate limit: 10 submissões por rodada; 30 requisições por minuto por usuário na API. Submissões e SSE têm cota própria, e o login tem limite de falhas (ADR 0029).
 - Um jogador só acessa as submissões e o código **dele**. No resultado final, o código do adversário/fantasma **não** é exibido no MVP: só o placar e o status dos casos (seção 17, decisão em aberto).
 - Mensagens de feedback nunca incluem o conteúdo esperado dos testes ocultos. Mostram só o **nome** do caso e o tipo de falha.
 
@@ -991,6 +994,7 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 | 0026 | Feedback por regras com entrada restrita (nome+status), `hints.yaml`, métricas da 14.5 e painel Grafana opcional | Explicar a falha sem revelar os testes |
 | 0027 | Código aberto (Apache-2.0); kits de treino públicos e kits competitivos em repositório privado | Os testes do `api-tarefas` já são públicos |
 | 0028 | Duelo por convite, snapshot e SSE por jogador, W.O., Glicko-2 só em kit competitivo | Nenhum jogador vê a rodada do outro; rating aplicado uma vez |
+| 0029 | Endurecimento, nome Shipfight, `--ipc=none`, `--log-driver=none` e `--pull=never` no sandbox | Revisão de segurança da Etapa 7 |
 
 ### Decisões em aberto
 

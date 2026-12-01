@@ -2,6 +2,7 @@ package io.github.arthurcoode.arena.worker;
 
 import io.github.arthurcoode.arena.sandbox.DockerClient;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -30,6 +31,10 @@ public class ArenaWorkerApplication {
 
     @Bean
     JobExecutor jobExecutor(WorkerProperties properties) {
+        if (properties.id() == null || properties.id().isBlank()) {
+            LoggerFactory.getLogger(ArenaWorkerApplication.class).warn("ARENA_WORKER_ID não definido: o id inclui o PID, "
+                    + "então um worker reiniciado não reconhece os containers órfãos do anterior. Defina em produção.");
+        }
         String env = System.getenv().getOrDefault("ARENA_WORKSPACE_DIR",
                 Path.of(System.getProperty("java.io.tmpdir"), "arena").toString());
         return new SandboxJobExecutor(new DockerClient(System.getenv().getOrDefault("ARENA_DOCKER", "docker")),

@@ -87,4 +87,13 @@ class AuthTest extends ApiTestSupport {
         mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/matches/" + UUID.randomUUID())).andExpect(status().isUnauthorized());
     }
+
+    /** O limite do BCrypt é em BYTES: 40 letras "é" são 40 caracteres e 80 bytes. */
+    @Test
+    void senhaAcimaDe72BytesERecusadaSemErro500() throws Exception {
+        mvc.perform(post("/api/auth/register").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json("b-" + UUID.randomUUID() + "@arena.dev", "é".repeat(40))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
 }

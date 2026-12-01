@@ -86,6 +86,23 @@ public class MatchTransitions {
         events.publishEvent(MatchChanged.toAll(matchId, "round.closed", Map.of("number", round.getNumber())));
     }
 
+    /** Sala de duelo que nunca começou: o convite não fica valendo para sempre. */
+    @Transactional
+    public void expireRoom(UUID matchId) {
+        duels.lockMatch(matchId);
+        MatchEntity match = matches.findById(matchId).orElse(null);
+        Instant now = clock.instant();
+        if (match == null || match.getMode() != MatchMode.DUEL || match.getState() != MatchState.CREATED
+                || now.isBefore(match.getCreatedAt().plus(ArenaProperties.ROOM_TTL))) {
+            return;
+        }
+        Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
+        match.apply(match.status(kit.rounds().size()).transition(MatchEvent.ABANDON));
+        match.markFinished(now);
+        matches.saveAndFlush(match);
+        events.publishEvent(MatchChanged.state(matchId));
+    }
+
     /** Avaliação concluída (ou prazo de avaliação vencido): abre a próxima rodada ou termina. */
     @Transactional
     public void advanceIfReady(UUID matchId) {

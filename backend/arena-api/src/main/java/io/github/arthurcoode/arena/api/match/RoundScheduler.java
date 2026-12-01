@@ -1,5 +1,7 @@
 package io.github.arthurcoode.arena.api.match;
 
+import io.github.arthurcoode.arena.api.ArenaProperties;
+import io.github.arthurcoode.arena.api.error.ApiException;
 import io.github.arthurcoode.arena.core.match.InvalidTransitionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,12 +60,18 @@ public class RoundScheduler {
 
         List<UUID> evaluating = jdbc.queryForList("SELECT id FROM matches WHERE state = 'ROUND_EVALUATING'", UUID.class);
         evaluating.forEach(id -> attempt(id, () -> transitions.advanceIfReady(id)));
+
+        List<UUID> stale = jdbc.queryForList(
+                "SELECT id FROM matches WHERE state = 'CREATED' AND mode = 'DUEL' AND created_at <= ?", UUID.class,
+                Timestamp.from(clock.instant().minus(ArenaProperties.ROOM_TTL)));
+        stale.forEach(id -> attempt(id, () -> transitions.expireRoom(id)));
     }
 
     private void attempt(UUID matchId, Runnable transition) {
         try {
             transition.run();
-        } catch (DataAccessException | InvalidTransitionException e) {
+        } catch (DataAccessException | InvalidTransitionException | ApiException e) {
+            // ApiException: a versão do kit saiu do disco; uma partida assim não pode parar as outras.
             // Outra execução/instância avançou esta partida primeiro (@Version ou PK de match_rounds).
             log.debug("Transição da partida {} já feita por outra execução: {}", matchId, e.getMessage());
         }

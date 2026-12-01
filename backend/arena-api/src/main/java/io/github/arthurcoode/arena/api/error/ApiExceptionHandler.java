@@ -1,7 +1,9 @@
 package io.github.arthurcoode.arena.api.error;
 
 import io.github.arthurcoode.arena.core.match.InvalidTransitionException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -23,6 +25,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ProblemDetail handle(ApiException e) {
         return problem(e.status(), e.code(), e.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    ResponseEntity<ProblemDetail> handle(TooManyRequestsException e) {
+        return ResponseEntity.status(e.status())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
+                .body(problem(e.status(), e.code(), e.getMessage()));
     }
 
     @ExceptionHandler(InvalidTransitionException.class)

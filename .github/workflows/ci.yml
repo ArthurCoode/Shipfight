@@ -40,6 +40,12 @@ jobs:
           npm test
           npm run build
 
+      - name: Configuração de produção (Compose, Caddy e script de backup)
+        run: |
+          sh -n deploy/backup.sh
+          SHIPFIGHT_DOMAIN=localhost ARENA_DB_PASSWORD=ci docker compose -f deploy/compose.prod.yml config --quiet
+          docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
       - name: Nenhum kit competitivo no repositório público (ADR 0027)
         run: |
           if grep -rniE '^[[:space:]]*"?ranked"?[[:space:]]*:[[:space:]]*"?true' --include=kit.yaml kits; then

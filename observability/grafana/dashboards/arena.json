@@ -1,6 +1,6 @@
 {
   "uid": "arena-overview",
-  "title": "Arena — fila e avaliações",
+  "title": "Shipfight — fila e avaliações",
   "schemaVersion": 39,
   "refresh": "5s",
   "time": { "from": "now-30m", "to": "now" },
