@@ -16,7 +16,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -33,7 +32,7 @@ import java.util.UUID;
  * <pre>
  * ROUND_ACTIVE(n) ──prazo──▶ ROUND_EVALUATING(n)
  * ROUND_EVALUATING(n) ──avaliação concluída (ou ends_at + 120 s), e pelo menos ends_at + 10 s──▶
- *     ROUND_ACTIVE(n+1)   ou   FINISHED (placar final, resultado contra o fantasma, novo fantasma)
+ *     ROUND_ACTIVE(n+1)   ou   FINISHED (placar final, resultado, rating, novos fantasmas)
  * </pre>
  */
 @Service
@@ -44,6 +43,7 @@ public class MatchTransitions {
     private final KitCatalog catalog;
     private final MatchScoring scoring;
     private final GhostService ghosts;
+    private final DuelService duels;
     private final ArenaProperties properties;
     private final ApplicationEventPublisher events;
     private final JdbcTemplate jdbc;
@@ -51,13 +51,14 @@ public class MatchTransitions {
     private final Counter evaluationTimeouts;
 
     public MatchTransitions(MatchRepository matches, MatchRoundRepository rounds, KitCatalog catalog,
-                            MatchScoring scoring, GhostService ghosts, ArenaProperties properties,
+                            MatchScoring scoring, GhostService ghosts, DuelService duels, ArenaProperties properties,
                             ApplicationEventPublisher events, JdbcTemplate jdbc, Clock clock, MeterRegistry meters) {
         this.matches = matches;
         this.rounds = rounds;
         this.catalog = catalog;
         this.scoring = scoring;
         this.ghosts = ghosts;
+        this.duels = duels;
         this.properties = properties;
         this.events = events;
         this.jdbc = jdbc;
@@ -82,7 +83,7 @@ public class MatchTransitions {
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
         match.apply(match.status(kit.rounds().size()).transition(MatchEvent.ROUND_DEADLINE_REACHED));
         matches.saveAndFlush(match);
-        events.publishEvent(new MatchChanged(matchId, "round.closed", Map.of("number", round.getNumber())));
+        events.publishEvent(MatchChanged.toAll(matchId, "round.closed", Map.of("number", round.getNumber())));
     }
 
     /** Avaliação concluída (ou prazo de avaliação vencido): abre a próxima rodada ou termina. */
@@ -115,44 +116,60 @@ public class MatchTransitions {
             Instant endsAt = now.plus(properties.roundDuration(kit.round(number).durationSeconds()));
             rounds.save(new MatchRoundEntity(matchId, number, now, endsAt));
             matches.saveAndFlush(match);
-            events.publishEvent(new MatchChanged(matchId, "round.started", Map.of(
+            events.publishEvent(MatchChanged.toAll(matchId, "round.started", Map.of(
                     "number", number, "startsAt", now, "endsAt", endsAt, "serverTime", now)));
         } else {
             match.markFinished(now);
             matches.saveAndFlush(match);
-            events.publishEvent(new MatchChanged(matchId, "match.finished", finish(match, kit, now)));
+            finish(match, kit, now);
         }
     }
 
-    /** Placar final, resultado contra o fantasma e gravação do novo fantasma. */
-    private Map<String, Object> finish(MatchEntity match, Kit kit, Instant finishedAt) {
+    /**
+     * Placar final, resultado (contra o fantasma ou o adversário), rating e novos fantasmas. Cada
+     * jogador recebe o próprio resumo: as pontuações são vistas de lados opostos.
+     */
+    private void finish(MatchEntity match, Kit kit, Instant finishedAt) {
         UUID matchId = match.getId();
         MatchScoring.RoundTimes times = scoring.times(matchId, finishedAt);
-        Map<String, Object> summary = new LinkedHashMap<>();
-        List<Long> players = jdbc.queryForList("SELECT user_id FROM match_players WHERE match_id = ?", Long.class, matchId);
-        for (long userId : players) {
-            List<MatchScoring.RoundOutcome> outcomes = scoring.outcomes(matchId, userId, kit, times.starts(), times.closes());
-            BigDecimal finalScore = MatchScoring.finalScore(outcomes);
-            String result = null;
-            BigDecimal ghostScore = null;
-            if (match.getGhostRunId() != null) {
-                GhostService.Ghost ghost = ghosts.load(match.getGhostRunId());
-                ghostScore = ghost.finalScore();
-                result = switch (TieBreaker.decide(MatchScoring.playerResult(kit, outcomes), ghosts.asPlayer(ghost, kit)).winner()) {
-                    case FIRST -> "WIN";
-                    case SECOND -> "LOSS";
-                    case DRAW -> "DRAW";
-                };
-            }
-            jdbc.update("UPDATE match_players SET final_score = ?, result = ? WHERE match_id = ? AND user_id = ?",
-                    finalScore, result, matchId, userId);
-            ghosts.recordFromMatch(matchId, userId, match.getKitVersionId(), match.getTier(), finalScore,
-                    times.starts(), times.closes());
-            summary.put("finalScore", finalScore);
-            summary.put("ghostScore", ghostScore);
-            summary.put("result", result);
+        Map<Long, TieBreaker.PlayerResult> scores = new LinkedHashMap<>();
+        for (long userId : duels.playerIds(matchId)) {
+            scores.put(userId, MatchScoring.playerResult(kit,
+                    scoring.outcomes(matchId, userId, kit, times.starts(), times.closes())));
         }
-        return summary;
+        GhostService.Ghost ghost = match.getGhostRunId() == null ? null : ghosts.load(match.getGhostRunId());
+
+        scores.forEach((userId, mine) -> {
+            TieBreaker.PlayerResult rival = match.getMode() == MatchMode.DUEL
+                    ? scores.entrySet().stream().filter(e -> !e.getKey().equals(userId)).findFirst().orElseThrow().getValue()
+                    : ghost == null ? null : ghosts.asPlayer(ghost, kit);
+            String result = rival == null ? null : switch (TieBreaker.decide(mine, rival).winner()) {
+                case FIRST -> "WIN";
+                case SECOND -> "LOSS";
+                case DRAW -> "DRAW";
+            };
+            jdbc.update("UPDATE match_players SET final_score = ?, result = ? WHERE match_id = ? AND user_id = ?",
+                    mine.finalScore(), result, matchId, userId);
+            ghosts.recordFromMatch(matchId, userId, match.getKitVersionId(), match.getTier(), mine.finalScore(),
+                    times.starts(), times.closes());
+
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("finalScore", mine.finalScore());
+            summary.put(match.getMode() == MatchMode.DUEL ? "opponentScore" : "ghostScore",
+                    rival == null ? null : rival.finalScore());
+            summary.put("result", result);
+            events.publishEvent(MatchChanged.toPlayer(matchId, userId, "match.finished", summary));
+        });
+
+        if (match.getMode() == MatchMode.DUEL) {
+            List<Long> ids = List.copyOf(scores.keySet());
+            double firstScore = switch (TieBreaker.decide(scores.get(ids.get(0)), scores.get(ids.get(1))).winner()) {
+                case FIRST -> 1;
+                case SECOND -> 0;
+                case DRAW -> 0.5;
+            };
+            duels.rate(match, kit, ids.get(0), ids.get(1), firstScore, finishedAt);
+        }
     }
 
     private MatchRoundEntity currentRound(MatchEntity match) {

@@ -124,7 +124,7 @@ public class SubmissionService {
         submissions.flush();
         submissions.cancelPendingJobs(matchId, user.id(), round, accepted.getId(), receivedAt);
         submissions.enqueue(accepted.getId(), receivedAt);
-        events.publishEvent(new MatchChanged(matchId, "submission.received",
+        events.publishEvent(MatchChanged.toPlayer(matchId, user.id(), "submission.received",
                 Map.of("submissionId", accepted.getId(), "round", round, "status", "ACCEPTED")));
         return accepted.getId();
     }

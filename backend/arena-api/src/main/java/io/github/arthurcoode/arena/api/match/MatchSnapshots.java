@@ -4,6 +4,8 @@ import io.github.arthurcoode.arena.api.ghost.GhostService;
 import io.github.arthurcoode.arena.api.kit.KitCatalog;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.match.MatchState;
+import io.github.arthurcoode.arena.core.scoring.RoundScore;
+import io.github.arthurcoode.arena.core.scoring.ScoreCalculator;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +19,8 @@ import java.util.UUID;
 
 /**
  * O snapshot da partida (seção 14.3): o MESMO objeto vai no {@code GET /api/matches/{id}} e no
- * evento SSE {@code match.state}. O cliente sempre pode substituir o estado local por ele.
+ * evento SSE {@code match.state}. É SEMPRE de um jogador: no duelo, cada um vê o próprio placar ao
+ * vivo e, do adversário, só as rodadas já fechadas. O cliente sempre pode substituir o estado local por ele.
  *
  * <p>Relógio do cliente: o servidor manda {@code serverTime} e os prazos; o cliente calcula o
  * tempo restante com {@code performance.now()} a partir daí. O servidor NÃO envia "ticks".
@@ -56,14 +59,22 @@ public class MatchSnapshots {
     public record RoundScoreView(int round, BigDecimal points, String evaluation) {
     }
 
+    /**
+     * O adversário no duelo. {@code score} soma só as rodadas FECHADAS: ao vivo, ele diria quantos
+     * testes o outro já passou.
+     */
+    public record OpponentView(String displayName, boolean ready, BigDecimal score, String result) {
+    }
+
     public record MatchSnapshot(UUID id, String kitId, String kitVersion, String kitTitle, MatchMode mode, Tier tier,
                                 String state, Integer currentRound, int totalRounds, Instant serverTime,
                                 RoundView round, List<RoundView> rounds, BigDecimal myScore, BigDecimal maxScore,
-                                List<RoundScoreView> myRounds, GhostView ghost, String result) {
+                                List<RoundScoreView> myRounds, GhostView ghost, String result,
+                                boolean ranked, String inviteCode, boolean ready, OpponentView opponent) {
     }
 
     @Transactional(readOnly = true)
-    public MatchSnapshot load(UUID matchId) {
+    public MatchSnapshot load(UUID matchId, long userId) {
         MatchEntity match = matches.findById(matchId).orElseThrow();
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
         MatchScoring.RoundTimes times = scoring.times(matchId, match.getFinishedAt());
@@ -75,8 +86,6 @@ public class MatchSnapshots {
                 .filter(round -> match.getCurrentRound() != null && round.number() == match.getCurrentRound())
                 .findFirst().orElse(null);
 
-        Long userId = jdbc.queryForObject("SELECT user_id FROM match_players WHERE match_id = ? LIMIT 1",
-                Long.class, matchId);
         List<MatchScoring.RoundOutcome> outcomes = scoring.outcomes(matchId, userId, kit, times.starts(), times.closes());
         List<RoundScoreView> myRounds = outcomes.stream()
                 .filter(outcome -> times.starts().containsKey(outcome.round()))
@@ -90,9 +99,29 @@ public class MatchSnapshots {
         boolean finished = match.getState() == MatchState.FINISHED;
         GhostView ghost = match.getGhostRunId() == null ? null : ghostView(match.getGhostRunId(), finished);
 
+        boolean created = match.getState() == MatchState.CREATED;
+        Boolean ready = jdbc.queryForObject("SELECT ready_at IS NOT NULL FROM match_players WHERE match_id = ? AND user_id = ?",
+                Boolean.class, matchId, userId);
+
         return new MatchSnapshot(match.getId(), kit.id(), kit.version(), kit.title(), match.getMode(), match.getTier(),
                 match.getState().name(), match.getCurrentRound(), kit.rounds().size(), clock.instant(), current, rounds,
-                MatchScoring.finalScore(outcomes), kit.maxScore(), myRounds, ghost, result);
+                MatchScoring.finalScore(outcomes), kit.maxScore(), myRounds, ghost, result,
+                match.isRanked(), created ? match.getInviteCode() : null, Boolean.TRUE.equals(ready),
+                opponent(match, userId, kit, times));
+    }
+
+    private OpponentView opponent(MatchEntity match, long userId, Kit kit, MatchScoring.RoundTimes times) {
+        return jdbc.query("""
+                SELECT p.user_id, u.display_name, p.ready_at IS NOT NULL AS ready, p.result
+                FROM match_players p JOIN users u ON u.id = p.user_id
+                WHERE p.match_id = ? AND p.user_id <> ?
+                """, (rs, n) -> {
+            List<RoundScore> closed = scoring.outcomes(match.getId(), rs.getLong("user_id"), kit, times.starts(), times.closes())
+                    .stream().filter(outcome -> times.closes().containsKey(outcome.round()))
+                    .map(MatchScoring.RoundOutcome::score).toList();
+            return new OpponentView(rs.getString("display_name"), rs.getBoolean("ready"),
+                    ScoreCalculator.finalScore(closed), rs.getString("result"));
+        }, match.getId(), userId).stream().findFirst().orElse(null);
     }
 
     private GhostView ghostView(long ghostRunId, boolean finished) {
