@@ -33,15 +33,13 @@ public class EvaluationListener implements SmartLifecycle {
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbc;
-    private final MatchEventBus bus;
     private final MatchEventRelay relay;
     private volatile boolean running;
     private Thread thread;
 
-    public EvaluationListener(DataSource dataSource, JdbcTemplate jdbc, MatchEventBus bus, MatchEventRelay relay) {
+    public EvaluationListener(DataSource dataSource, JdbcTemplate jdbc, MatchEventRelay relay) {
         this.dataSource = dataSource;
         this.jdbc = jdbc;
-        this.bus = bus;
         this.relay = relay;
     }
 
@@ -95,7 +93,7 @@ public class EvaluationListener implements SmartLifecycle {
 
     void handle(long jobId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT s.id AS submission_id, s.match_id, s.round_number, r.id AS result_id, r.passed, r.total, r.score
+                SELECT s.id AS submission_id, s.match_id, s.user_id, s.round_number, r.id AS result_id, r.passed, r.total, r.score
                 FROM evaluation_jobs j
                 JOIN submissions s ON s.id = j.submission_id
                 JOIN evaluation_results r ON r.job_id = j.id
@@ -111,10 +109,10 @@ public class EvaluationListener implements SmartLifecycle {
                 """, (rs, n) -> new CaseView(rs.getString(1), rs.getInt(2), rs.getString(3)),
                 ((Number) row.get("result_id")).longValue());
         UUID matchId = (UUID) row.get("match_id");
-        bus.send(matchId, "evaluation.completed", new EvaluationCompleted(((Number) row.get("submission_id")).longValue(),
+        // Só o dono da submissão: no duelo, o adversário não vê as avaliações dele.
+        relay.relay(MatchChanged.toPlayer(matchId, ((Number) row.get("user_id")).longValue(), "evaluation.completed", new EvaluationCompleted(((Number) row.get("submission_id")).longValue(),
                 ((Number) row.get("round_number")).intValue(), (Integer) row.get("passed"), (Integer) row.get("total"),
-                (BigDecimal) row.get("score"), cases));
-        relay.relay(MatchChanged.state(matchId)); // o placar do snapshot também mudou
+                (BigDecimal) row.get("score"), cases))); // vai com o snapshot: o placar também mudou
     }
 
     private void sleep() {

@@ -49,6 +49,16 @@ public class MatchEntity {
     @Column(name = "ghost_run_id")
     private Long ghostRunId;
 
+    @Column(name = "invite_code")
+    private String inviteCode;
+
+    @Column(name = "host_id")
+    private Long hostId;
+
+    /** Copiado do kit na criação: vale rating ou não, para sempre. */
+    @Column(nullable = false)
+    private boolean ranked;
+
     @Column(name = "started_at")
     private Instant startedAt;
 
@@ -76,6 +86,25 @@ public class MatchEntity {
         this.tier = tier;
         this.state = MatchState.CREATED;
         this.createdAt = createdAt;
+    }
+
+    /** Abre a sala do duelo: link de convite, dono e se vale rating. */
+    public void openDuel(String inviteCode, long hostId, boolean ranked) {
+        this.inviteCode = inviteCode;
+        this.hostId = hostId;
+        this.ranked = ranked;
+    }
+
+    public String getInviteCode() {
+        return inviteCode;
+    }
+
+    public Long getHostId() {
+        return hostId;
+    }
+
+    public boolean isRanked() {
+        return ranked;
     }
 
     public MatchStatus status(int totalRounds) {

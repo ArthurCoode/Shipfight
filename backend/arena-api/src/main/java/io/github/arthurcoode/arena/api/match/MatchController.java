@@ -81,8 +81,8 @@ public class MatchController {
     @GetMapping(value = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter events(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID id) throws IOException {
         service.loadForPlayer(user, id);
-        SseEmitter emitter = bus.subscribe(id);
-        emitter.send(SseEmitter.event().name("match.state").data(snapshots.load(id), MediaType.APPLICATION_JSON));
+        SseEmitter emitter = bus.subscribe(id, user.id());
+        emitter.send(SseEmitter.event().name("match.state").data(snapshots.load(id, user.id()), MediaType.APPLICATION_JSON));
         return emitter;
     }
 
