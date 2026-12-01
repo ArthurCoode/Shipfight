@@ -1,55 +1,41 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { api } from '../api/http'
-import type { HistoryItem } from '../api/types'
+import { computed, onMounted, ref } from 'vue'
+import MatchRows from '../components/MatchRows.vue'
+import EmptyState from '../components/ui/EmptyState.vue'
+import ErrorState from '../components/ui/ErrorState.vue'
+import { isActive } from '../lib/stats'
+import { useArenaStore } from '../stores/arena'
 
-const items = ref<HistoryItem[]>([])
-const loading = ref(true)
-const error = ref<string | null>(null)
+const arena = useArenaStore()
+onMounted(() => arena.load('history'))
 
-onMounted(async () => {
-  try {
-    items.value = await api.get<HistoryItem[]>('/api/matches')
-  } catch {
-    error.value = 'Não foi possível carregar o histórico.'
-  } finally {
-    loading.value = false
-  }
-})
-
-const stateLabel: Record<string, string> = {
-  CREATED: 'Não iniciada', ROUND_ACTIVE: 'Em andamento', ROUND_EVALUATING: 'Em andamento',
-  FINISHED: 'Terminada', ABANDONED: 'Abandonada',
-}
+const filters = [
+  { id: 'all', label: 'Todas' }, { id: 'active', label: 'Em aberto' },
+  { id: 'SOLO_GHOST', label: 'Fantasma' }, { id: 'DUEL', label: 'Duelos' },
+] as const
+const filter = ref<(typeof filters)[number]['id']>('all')
+const shown = computed(() => (arena.history ?? []).filter((item) =>
+  filter.value === 'all' || (filter.value === 'active' ? isActive(item) : item.mode === filter.value)))
 </script>
 
 <template>
-  <section class="stack">
-    <h1>Minhas partidas</h1>
-    <p v-if="loading" class="muted">Carregando…</p>
-    <p v-if="error" class="error">{{ error }}</p>
-    <p v-if="!loading && !error && items.length === 0" class="muted">Nenhuma partida ainda. <RouterLink to="/">Jogue a primeira.</RouterLink></p>
-    <div v-if="items.length" class="panel">
-      <table>
-        <thead><tr><th>Quando</th><th>Desafio</th><th>Faixa</th><th>Adversário</th><th>Situação</th><th>Pontos</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="item in items" :key="item.id">
-            <td>{{ new Date(item.createdAt).toLocaleString('pt-BR') }}</td>
-            <td>{{ item.kitTitle }}</td>
-            <td>{{ item.tier }}</td>
-            <td>{{ item.mode === 'DUEL' ? (item.opponent ?? '—') : 'Fantasma' }}</td>
-            <td>
-              <span v-if="item.result" class="badge" :class="item.result">{{ item.result }}</span>
-              <span v-else class="muted">{{ stateLabel[item.state] }}</span>
-            </td>
-            <td>{{ item.finalScore === null ? '—' : Number(item.finalScore).toFixed(2) }}</td>
-            <td>
-              <RouterLink v-if="item.state === 'FINISHED'" :to="{ name: 'result', params: { id: item.id } }">Resultado</RouterLink>
-              <RouterLink v-else-if="item.state !== 'ABANDONED'" :to="{ name: 'match', params: { id: item.id } }">Abrir</RouterLink>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+  <div>
+    <header class="page-head"><div><h1>Partidas</h1><p>Suas 100 partidas mais recentes. As que estão em aberto continuam correndo mesmo com a aba fechada.</p></div></header>
+    <div class="filters" role="group" aria-label="Filtrar partidas">
+      <button v-for="f in filters" :key="f.id" type="button" :aria-pressed="filter === f.id" @click="filter = f.id">{{ f.label }}</button>
     </div>
-  </section>
+    <ErrorState v-if="arena.errors.history" :text="arena.errors.history" @retry="arena.load('history', true)" />
+    <div v-if="!arena.history && !arena.errors.history" class="skeleton" style="height: 320px" />
+    <div v-else-if="shown.length" class="panel"><MatchRows :items="shown" /></div>
+    <EmptyState v-else-if="arena.history" icon="history" :title="filter === 'all' ? 'Nenhuma partida ainda' : 'Nada neste filtro'">
+      <RouterLink class="btn sm" :to="{ name: 'play' }">Encontrar partida</RouterLink>
+    </EmptyState>
+  </div>
 </template>
+
+<style scoped>
+.filters { display: flex; gap: 1.5rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.filters button { flex: none; min-height: 46px; padding: 0; font: 500 .9375rem var(--body); color: var(--silver-2); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; transition: color var(--fast), border-color var(--fast); }
+.filters button:hover { color: var(--white); }
+.filters button[aria-pressed="true"] { color: var(--white); border-color: var(--ember); }
+</style>

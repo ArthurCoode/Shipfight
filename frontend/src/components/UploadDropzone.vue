@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import AppIcon from './ui/AppIcon.vue'
 
-defineProps<{ disabled?: boolean; busy?: boolean }>()
+const props = defineProps<{ disabled?: boolean; busy?: boolean }>()
 const emit = defineEmits<{ file: [File] }>()
 
 const dragging = ref(false)
@@ -9,39 +10,37 @@ const input = ref<HTMLInputElement | null>(null)
 
 function pick(files: FileList | null | undefined) {
   const file = files?.[0]
-  if (file) {
+  if (file && !props.disabled) {
     emit('file', file)
   }
   if (input.value) {
     input.value.value = '' // permite enviar o mesmo arquivo de novo
   }
 }
+
+function drop(event: DragEvent) {
+  dragging.value = false
+  pick(event.dataTransfer?.files)
+}
 </script>
 
 <template>
-  <div
-    class="dropzone"
-    :class="{ dragging, disabled }"
-    role="button"
-    tabindex="0"
-    @click="!disabled && input?.click()"
-    @keydown.enter="!disabled && input?.click()"
-    @dragover.prevent="dragging = !disabled"
-    @dragleave="dragging = false"
-    @drop.prevent="dragging = false; !disabled && pick($event.dataTransfer?.files)"
-  >
-    <input ref="input" type="file" accept=".zip,application/zip" hidden @change="pick(($event.target as HTMLInputElement).files)" />
-    <strong>{{ busy ? 'Enviando…' : 'Arraste o .zip aqui' }}</strong>
-    <span class="muted small">ou clique para escolher · vale a última submissão</span>
+  <div class="drop" :class="{ dragging, busy }" @dragover.prevent="dragging = !disabled" @dragleave="dragging = false" @drop.prevent="drop">
+    <input ref="input" type="file" accept=".zip,application/zip" hidden tabindex="-1" @change="pick(($event.target as HTMLInputElement).files)" />
+    <button type="button" :disabled="disabled" @click="input?.click()">
+      <AppIcon :name="busy ? 'spinner' : 'upload'" :size="24" :class="{ spin: busy }" />
+      <strong>{{ busy ? 'Enviando…' : dragging ? 'Solte para enviar' : 'Enviar .zip' }}</strong>
+      <span>Arraste aqui ou clique para escolher</span>
+    </button>
   </div>
 </template>
 
 <style scoped>
-.dropzone {
-  display: flex; flex-direction: column; align-items: center; gap: .25rem;
-  padding: 1.4rem 1rem; border: 2px dashed var(--border); border-radius: var(--radius);
-  cursor: pointer; text-align: center; transition: border-color .15s, background .15s;
-}
-.dropzone:hover, .dropzone.dragging { border-color: var(--accent); background: #4f9cf910; }
-.dropzone.disabled { opacity: .5; cursor: not-allowed; }
+button { width: 100%; display: grid; justify-items: center; gap: .3rem; padding: 1.5rem 1rem; font: inherit; color: var(--silver); background: var(--night); border: 1px dashed var(--line-2); border-radius: var(--r); cursor: pointer; transition: border-color var(--fast), background var(--fast); }
+button .icon { color: var(--ember); margin-bottom: .25rem; }
+strong { color: var(--white); font-weight: 600; }
+button span { font-size: .875rem; color: var(--silver-2); }
+button:hover:not(:disabled), .dragging button { border-color: var(--ember); border-style: solid; background: #ff6b240d; }
+button:disabled { cursor: not-allowed; }
+button:disabled:not(.busy *) strong, button:disabled:not(.busy *) .icon { color: var(--silver-2); }
 </style>

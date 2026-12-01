@@ -120,7 +120,7 @@ npm run dev                                   # http://localhost:5173
 # API em outra porta?  VITE_API_TARGET=http://127.0.0.1:18080 npm run dev   (PowerShell: $env:VITE_API_TARGET=...)
 ```
 
-Telas: **login/cadastro**; **lobby** (desafio, faixa, baixar o starter); **partida** (cronômetro do servidor, enunciado, upload do zip, submissões em tempo real, barra do fantasma); **resultado** (placar por rodada, casos, comparação com o fantasma); **histórico**.
+Telas: **landing** (`/`); **login/cadastro**; **painel** (desempenho, partidas abertas, rating); **jogar** (modalidade, linguagem, faixa e desafio); **sala** (animação guiada pelo estado do servidor); **partida** (cronômetro do servidor, enunciado, upload do zip, submissões em tempo real, barra do fantasma); **resultado** (placar por rodada, casos, comparação com o fantasma); **histórico**.
 
 Como a partida funciona:
 - **O servidor controla o relógio.** A cada segundo, rodadas com prazo vencido fecham, e a próxima abre quando a avaliação termina, com pelo menos 10 s de intervalo e no máximo 120 s de espera.
