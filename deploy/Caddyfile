@@ -1,0 +1,30 @@
+# HTTPS automático (Let's Encrypt) e uma origem só para o frontend e a API: a sessão e o SSE
+# dependem disso (seção 5). O Caddy descarta o X-Forwarded-For que vem do cliente.
+{$SHIPFIGHT_DOMAIN:localhost} {
+	request_body {
+		max_size 1MB
+	}
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		root * /srv
+		encode gzip
+		try_files {path} /index.html
+		file_server
+		header {
+			# style-src-attr: as barras de progresso usam style="width: N%".
+			Content-Security-Policy "default-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			# O link de convite dá acesso à sala: não pode sair no Referer.
+			Referrer-Policy no-referrer
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+	}
+
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+}
