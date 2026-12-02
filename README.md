@@ -30,6 +30,7 @@ arena/
 ├── backend/                # Maven multi-módulo (Java 21)
 │   ├── arena-core/         # domínio puro: kit, harness, pontuação, máquina de estados, validação de zip
 │   ├── arena-sandbox/      # runner Docker + gVisor e testes de ataque
+│   ├── arena-daily/        # desafios diários: modelos, gerador de testes e bot
 │   ├── arena-cli/          # CLI: evaluate, score, validate
 │   ├── arena-schema/       # migrações Flyway (PostgreSQL 16)
 │   ├── arena-api/          # Spring Boot: auth (sessão + CSRF), kits, partidas, submissões
@@ -51,6 +52,21 @@ arena/
 └── tools/
     └── arena_local.py      # avaliador local (protótipo do harness)
 ```
+
+## Desafios diários
+
+Um bot dentro do worker publica **15 desafios por dia** (5 por faixa), em **Python, JavaScript, TypeScript, Java e PHP**. Ele garante o dia de hoje e o de amanhã, e só publica o que provou no sandbox: a referência passa em tudo nas cinco linguagens e cada regra tem um teste que reprova quem a esquece ([ADR 0030](docs/decisions/0030-desafios-diarios-e-linguagens.md)).
+
+```bash
+docker build -t arena-sandbox-node:24 sandbox/node
+docker build -t arena-sandbox-java:25 sandbox/java
+docker build -t arena-sandbox-php:8.4 sandbox/php
+echo "ARENA_DAILY_SECRET=$(openssl rand -hex 32)" > .env      # liga o bot; nunca versione
+set -a; . ./.env; set +a
+ARENA_DAILY_DIR=daily ARENA_KITS_DIR=kits java -jar backend/arena-worker/target/arena-worker.jar
+```
+
+Para criar um modelo novo, acrescente um bloco em `backend/arena-daily/src/main/resources/models/`. O `LibraryTest` recusa regras que nenhum teste consiga cobrar.
 
 ## Duelo 1v1 (Etapa 6)
 

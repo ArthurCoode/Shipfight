@@ -70,8 +70,12 @@ jobs:
           sudo systemctl restart docker
           docker info --format '{{json .Runtimes}}'
 
-      - name: Constrói a imagem do sandbox
-        run: docker build -t arena-sandbox-python:3.12 sandbox/python
+      - name: Constrói as imagens do sandbox
+        run: |
+          docker build -t arena-sandbox-python:3.12 sandbox/python
+          docker build -t arena-sandbox-node:24 sandbox/node
+          docker build -t arena-sandbox-java:25 sandbox/java
+          docker build -t arena-sandbox-php:8.4 sandbox/php
 
       - name: Build e testes do backend (testes de ataque com gVisor obrigatório)
         working-directory: backend
