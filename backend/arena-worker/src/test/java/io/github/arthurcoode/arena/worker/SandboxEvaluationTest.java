@@ -126,13 +126,13 @@ class SandboxEvaluationTest {
         for (Language language : Language.values()) {
             byte[] reference = DirectoryPackager.zip(kit.referenceDir(language));
             JobQueue.StoredResult result = executor.execute(new JobQueue.JobInput(1, 1, UUID.randomUUID(), 3, reference, "0".repeat(64),
-                    kit.id(), "1.0.0", kit.hiddenTestsHash(), language.id()));
+                    kit.id(), "1.0.0", kit.hiddenTestsHash(), language.id(), false));
             assertThat(result.passed()).as(language.label()).isEqualTo(total);
             assertThat(result.runtimeImage()).startsWith(language.image() + "@sha256:");
         }
         // O zip de uma linguagem não serve em outra.
         assertThatThrownBy(() -> executor.execute(new JobQueue.JobInput(1, 1, UUID.randomUUID(), 3,
-                DirectoryPackager.zip(kit.referenceDir(Language.PYTHON)), "0".repeat(64), kit.id(), "1.0.0", kit.hiddenTestsHash(), "java")))
+                DirectoryPackager.zip(kit.referenceDir(Language.PYTHON)), "0".repeat(64), kit.id(), "1.0.0", kit.hiddenTestsHash(), "java", false)))
                 .isInstanceOf(JobExecutor.PermanentFailure.class);
     }
 

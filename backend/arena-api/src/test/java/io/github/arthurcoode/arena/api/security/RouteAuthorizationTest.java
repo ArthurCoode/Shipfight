@@ -45,6 +45,14 @@ class RouteAuthorizationTest extends ApiTestSupport {
             Map.entry("POST /api/auth/register", Access.PUBLIC),
             Map.entry("POST /api/auth/login", Access.PUBLIC),
             Map.entry("GET /api/auth/csrf", Access.PUBLIC),
+            Map.entry("GET /api/auth/config", Access.PUBLIC),
+            Map.entry("POST /api/auth/password-reset", Access.PUBLIC),
+            Map.entry("POST /api/me/password", Access.LOGGED_IN),
+            Map.entry("DELETE /api/me", Access.LOGGED_IN),
+            Map.entry("POST /api/reports", Access.LOGGED_IN),
+            Map.entry("POST /api/matches/{id}/rounds/{round}/finish", Access.PLAYER),
+            Map.entry("GET /api/matches/{matchId}/rounds/{round}/practice", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/rounds/{round}/practice", Access.PLAYER),
             Map.entry("GET /api/kits", Access.PUBLIC),
             Map.entry("GET /api/kits/daily", Access.PUBLIC),
             Map.entry("GET /api/kits/{kitId}/starter.zip", Access.PUBLIC),
@@ -85,7 +93,7 @@ class RouteAuthorizationTest extends ApiTestSupport {
         String[] parts = route.split(" ");
         String path = parts[1].replace("{id}", match.toString()).replace("{matchId}", match.toString())
                 .replace("{round}", "1").replace("{kitId}", "api-tarefas").replace("{code}", "inexistente");
-        if (route.startsWith("POST") && route.endsWith("/submissions")) {
+        if (route.startsWith("POST") && (route.endsWith("/submissions") || route.endsWith("/practice"))) {
             return multipart(path).file(new MockMultipartFile("file", "s.zip", "application/zip", new byte[] {1}));
         }
         MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.request(HttpMethod.valueOf(parts[0]), path);

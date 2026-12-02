@@ -92,12 +92,13 @@ public class SandboxJobExecutor implements JobExecutor {
             String image = kit.image(language);
             DockerSandboxLauncher launcher = new DockerSandboxLauncher(docker, runtime, image, kit.command(language),
                     kit.limits(), extracted.directory(), jobId, workerId, log::warn);
-            RoundEvaluation evaluation = evaluator.evaluate(kit, input.round(), launcher);
+            RoundEvaluation evaluation = input.practice()
+                    ? evaluator.practice(kit, input.round(), launcher) : evaluator.evaluate(kit, input.round(), launcher);
             return new JobQueue.StoredResult(
                     evaluation.score().passed(), evaluation.score().total(), evaluation.score().displayPoints(),
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), evaluation.kitVersion(),
                     evaluation.hiddenTestsHash(), imageRef(image), evaluation.harnessVersion(), input.sha256(),
-                    evaluation.result().stderr(), evaluation.result().cases());
+                    evaluation.result().stderr(), evaluation.result().cases(), input.practice());
         }
     }
 

@@ -60,10 +60,12 @@ public class SubmissionService {
     private final ArenaProperties properties;
     private final SubmissionExtractor extractor = new SubmissionExtractor();
     private final ApplicationEventPublisher events;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public SubmissionService(MatchPlayerRepository players, MatchRepository matches, MatchRoundRepository rounds,
                              SubmissionRepository submissions, KitCatalog catalog, ArenaProperties properties,
-                             ApplicationEventPublisher events) {
+                             ApplicationEventPublisher events, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.players = players;
         this.matches = matches;
         this.rounds = rounds;
@@ -81,6 +83,18 @@ public class SubmissionService {
      */
     @Transactional(noRollbackFor = ApiException.class)
     public long submit(ArenaUser user, UUID matchId, int round, byte[] content, Instant receivedAt) {
+        return submit(user, matchId, round, content, receivedAt, false);
+    }
+
+    /** Máximo de testes de prática por rodada: o sandbox é caro. */
+    static final int MAX_PRACTICE = 20;
+
+    /**
+     * @param practice teste com os casos PÚBLICOS (seção 10.3): não pontua, não conta nas 10
+     *                 tentativas, não cancela o envio que vale ponto e vai para o fim da fila.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public long submit(ArenaUser user, UUID matchId, int round, byte[] content, Instant receivedAt, boolean practice) {
         players.lockById(new MatchPlayerEntity.Id(matchId, user.id()))
                 .orElseThrow(() -> ApiException.notFound("MATCH_NOT_FOUND", "partida não encontrada"));
         MatchEntity match = matches.findById(matchId)
@@ -91,6 +105,9 @@ public class SubmissionService {
                 .orElseThrow(() -> ApiException.conflict("ROUND_NOT_STARTED", "a rodada " + round + " não começou"));
         String sha256 = TreeHash.sha256(content);
 
+        if (practice && (receivedAt.isAfter(roundRow.getEndsAt()) || match.getState() != MatchState.ROUND_ACTIVE)) {
+            throw ApiException.conflict("ROUND_NOT_ACTIVE", "a rodada " + round + " não está aberta para testes");
+        }
         if (receivedAt.isAfter(roundRow.getEndsAt())) {
             // As atrasadas também têm teto: cada uma guarda o zip, e sem ele encheriam o banco.
             long late = submissions.countByMatchIdAndUserIdAndRoundNumberAndStatusIn(matchId, user.id(), round,
@@ -105,19 +122,28 @@ public class SubmissionService {
         // Recebida ANTES do prazo vale, mesmo que o agendador já tenha fechado a rodada enquanto
         // esta requisição era processada (ROUND_EVALUATING da mesma rodada). O intervalo de 10 s
         // antes da próxima rodada existe para isso.
+        Integer finished = jdbc.queryForObject("SELECT finished_round FROM match_players WHERE match_id = ? AND user_id = ?",
+                Integer.class, matchId, user.id());
+        if (finished != null && finished >= round) {
+            throw ApiException.conflict("ROUND_FINISHED", "você já concluiu a rodada " + round);
+        }
         boolean openState = match.getState() == MatchState.ROUND_ACTIVE || match.getState() == MatchState.ROUND_EVALUATING;
         if (!openState || match.getCurrentRound() == null || match.getCurrentRound() != round) {
             throw ApiException.conflict("ROUND_NOT_ACTIVE", "a rodada " + round + " não está aberta para submissões");
         }
-        long attempts = submissions.countByMatchIdAndUserIdAndRoundNumberAndStatusIn(matchId, user.id(), round, COUNTED);
-        if (attempts >= properties.maxSubmissionsPerRound()) {
+        long attempts = submissions.countByMatchIdAndUserIdAndRoundNumberAndStatusIn(matchId, user.id(), round,
+                practice ? List.of(SubmissionEntity.Status.PRACTICE) : COUNTED);
+        if (attempts >= (practice ? MAX_PRACTICE : properties.maxSubmissionsPerRound())) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "SUBMISSION_LIMIT",
-                    "limite de " + properties.maxSubmissionsPerRound() + " submissões nesta rodada");
+                    "limite de " + (practice ? MAX_PRACTICE + " testes" : properties.maxSubmissionsPerRound() + " submissões") + " nesta rodada");
         }
 
         try {
             validate(content, kit, match.getLanguage());
         } catch (SubmissionRejectedException rejected) {
+            if (practice) { // teste não vale ponto: não precisa ficar gravado para auditoria
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "SUBMISSION_REJECTED", rejected.getMessage());
+            }
             submissions.save(new SubmissionEntity(matchId, user.id(), round, SubmissionEntity.Status.REJECTED,
                     rejected.code(), sha256, content, receivedAt));
             ApiException error = new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "SUBMISSION_REJECTED",
@@ -126,12 +152,12 @@ public class SubmissionService {
         }
 
         SubmissionEntity accepted = submissions.save(new SubmissionEntity(matchId, user.id(), round,
-                SubmissionEntity.Status.ACCEPTED, null, sha256, content, receivedAt));
+                practice ? SubmissionEntity.Status.PRACTICE : SubmissionEntity.Status.ACCEPTED, null, sha256, content, receivedAt));
         submissions.flush();
         submissions.cancelPendingJobs(matchId, user.id(), round, accepted.getId(), receivedAt);
-        submissions.enqueue(accepted.getId(), receivedAt);
+        submissions.enqueue(accepted.getId(), receivedAt, practice ? 1 : 0);
         events.publishEvent(MatchChanged.toPlayer(matchId, user.id(), "submission.received",
-                Map.of("submissionId", accepted.getId(), "round", round, "status", "ACCEPTED")));
+                Map.of("submissionId", accepted.getId(), "round", round, "status", practice ? "PRACTICE" : "ACCEPTED")));
         return accepted.getId();
     }
 

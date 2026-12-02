@@ -132,6 +132,28 @@ public class MatchService {
         return snapshots.load(matchId, user.id());
     }
 
+    /**
+     * Concluir a rodada antes do prazo. Sozinho, o prazo passa a ser agora. No duelo, só quando os
+     * dois concluírem; até lá o relógio segue e quem concluiu não envia mais nada.
+     */
+    @Transactional
+    public MatchSnapshots.MatchSnapshot finishRound(ArenaUser user, UUID matchId, int round) {
+        MatchEntity match = lockForPlayer(user, matchId);
+        if (match.getState() != MatchState.ROUND_ACTIVE || match.getCurrentRound() == null || match.getCurrentRound() != round) {
+            throw ApiException.conflict("ROUND_NOT_ACTIVE", "a rodada " + round + " não está aberta");
+        }
+        jdbc.update("UPDATE match_players SET finished_round = ? WHERE match_id = ? AND user_id = ?", round, matchId, user.id());
+        Integer missing = jdbc.queryForObject("""
+                SELECT count(*) FROM match_players WHERE match_id = ? AND (finished_round IS NULL OR finished_round < ?)
+                """, Integer.class, matchId, round);
+        if (missing != null && missing == 0) {
+            jdbc.update("UPDATE match_rounds SET ends_at = ? WHERE match_id = ? AND number = ? AND ends_at > ?",
+                    java.sql.Timestamp.from(clock.instant()), matchId, round, java.sql.Timestamp.from(clock.instant()));
+        }
+        events.publishEvent(MatchChanged.state(matchId));
+        return snapshots.load(matchId, user.id());
+    }
+
     /** Desistência explícita (seção 12.2). Antes do início, cancela a sala. Fechar a aba NÃO pausa nada. */
     @Transactional
     public MatchSnapshots.MatchSnapshot abandon(ArenaUser user, UUID matchId) {

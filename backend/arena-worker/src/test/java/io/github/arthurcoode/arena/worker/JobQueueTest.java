@@ -44,7 +44,7 @@ class JobQueueTest {
             cases.add(new CaseResult("caso_" + i, 1, i < passed ? CaseStatus.PASSED : CaseStatus.FAILED, 1, null));
         }
         return new JobQueue.StoredResult(passed, total, new BigDecimal("100.00"), 5, "1.0.0", "a".repeat(64),
-                "img@sha256:x", "0.1.0", "0".repeat(64), "stderr secreto", cases);
+                "img@sha256:x", "0.1.0", "0".repeat(64), "stderr secreto", cases, false);
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {

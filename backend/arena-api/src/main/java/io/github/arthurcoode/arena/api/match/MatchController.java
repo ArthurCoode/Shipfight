@@ -67,6 +67,14 @@ public class MatchController {
         return snapshot;
     }
 
+    @PostMapping("/{id}/rounds/{round}/finish")
+    public MatchSnapshots.MatchSnapshot finish(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID id, @PathVariable int round,
+                                               HttpServletRequest http) {
+        MatchSnapshots.MatchSnapshot snapshot = service.finishRound(user, id, round);
+        AuditLog.record("round_finished", user.id(), ClientIp.of(http), "match=" + id + " round=" + round);
+        return snapshot;
+    }
+
     @PostMapping("/{id}/abandon")
     public MatchSnapshots.MatchSnapshot abandon(@AuthenticationPrincipal ArenaUser user, @PathVariable UUID id,
                                                 HttpServletRequest http) {

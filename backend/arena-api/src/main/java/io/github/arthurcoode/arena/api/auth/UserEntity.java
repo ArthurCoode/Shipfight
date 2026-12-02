@@ -26,6 +26,9 @@ public class UserEntity {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
+    @Column(name = "deleted_at", insertable = false, updatable = false)
+    private Instant deletedAt;
+
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -49,6 +52,10 @@ public class UserEntity {
 
     public String getDisplayName() {
         return displayName;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 
     public String getPasswordHash() {

@@ -63,7 +63,7 @@ public class MatchSnapshots {
      * O adversário no duelo. {@code score} soma só as rodadas FECHADAS: ao vivo, ele diria quantos
      * testes o outro já passou.
      */
-    public record OpponentView(String displayName, boolean ready, BigDecimal score, String result) {
+    public record OpponentView(String displayName, boolean ready, BigDecimal score, String result, boolean finishedRound) {
     }
 
     public record LanguageView(String id, String label, String mainFile, List<String> extensions) {
@@ -74,7 +74,7 @@ public class MatchSnapshots {
                                 RoundView round, List<RoundView> rounds, BigDecimal myScore, BigDecimal maxScore,
                                 List<RoundScoreView> myRounds, GhostView ghost, String result,
                                 boolean ranked, String inviteCode, boolean ready, OpponentView opponent,
-                                LanguageView language) {
+                                LanguageView language, boolean finishedRound) {
     }
 
     @Transactional(readOnly = true)
@@ -112,7 +112,10 @@ public class MatchSnapshots {
                 MatchScoring.finalScore(outcomes), kit.maxScore(), myRounds, ghost, result,
                 match.isRanked(), created ? match.getInviteCode() : null, Boolean.TRUE.equals(ready),
                 opponent(match, userId, kit, times),
-                new LanguageView(match.getLanguage().id(), match.getLanguage().label(), match.getLanguage().mainFile(), extensions(kit, match)));
+                new LanguageView(match.getLanguage().id(), match.getLanguage().label(), match.getLanguage().mainFile(), extensions(kit, match)),
+                match.getCurrentRound() != null && Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT coalesce(finished_round, 0) >= ? FROM match_players WHERE match_id = ? AND user_id = ?",
+                        Boolean.class, match.getCurrentRound(), matchId, userId)));
     }
 
     /** O que o zip aceita: as da linguagem e as do kit. */
@@ -123,7 +126,8 @@ public class MatchSnapshots {
 
     private OpponentView opponent(MatchEntity match, long userId, Kit kit, MatchScoring.RoundTimes times) {
         return jdbc.query("""
-                SELECT p.user_id, u.display_name, p.ready_at IS NOT NULL AS ready, p.result
+                SELECT p.user_id, u.display_name, p.ready_at IS NOT NULL AS ready, p.result,
+                       coalesce(p.finished_round, 0) >= coalesce(?, 99) AS finished
                 FROM match_players p JOIN users u ON u.id = p.user_id
                 WHERE p.match_id = ? AND p.user_id <> ?
                 """, (rs, n) -> {
@@ -131,8 +135,8 @@ public class MatchSnapshots {
                     .stream().filter(outcome -> times.closes().containsKey(outcome.round()))
                     .map(MatchScoring.RoundOutcome::score).toList();
             return new OpponentView(rs.getString("display_name"), rs.getBoolean("ready"),
-                    ScoreCalculator.finalScore(closed), rs.getString("result"));
-        }, match.getId(), userId).stream().findFirst().orElse(null);
+                    ScoreCalculator.finalScore(closed), rs.getString("result"), rs.getBoolean("finished"));
+        }, match.getCurrentRound(), match.getId(), userId).stream().findFirst().orElse(null);
     }
 
     private GhostView ghostView(long ghostRunId, boolean finished) {

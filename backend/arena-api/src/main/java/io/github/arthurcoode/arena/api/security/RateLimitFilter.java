@@ -54,7 +54,7 @@ public final class RateLimitFilter extends OncePerRequestFilter {
         String key = userId != null ? "u" + userId : ClientIp.of(request);
         String path = request.getServletPath();
         RateLimiter limiter = userId == null ? anonymous
-                : request.getMethod().equals("POST") && path.endsWith("/submissions") ? submissions
+                : request.getMethod().equals("POST") && (path.endsWith("/submissions") || path.endsWith("/practice")) ? submissions
                 : path.endsWith("/events") ? streams
                 : users;
         if (limiter.tryAcquire(key)) {

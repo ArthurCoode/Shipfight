@@ -17,7 +17,7 @@ import java.util.UUID;
 @Table(name = "submissions")
 public class SubmissionEntity {
 
-    public enum Status { ACCEPTED, LATE, REJECTED }
+    public enum Status { ACCEPTED, LATE, REJECTED, PRACTICE }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
