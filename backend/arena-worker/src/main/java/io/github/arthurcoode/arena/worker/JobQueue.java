@@ -40,7 +40,7 @@ public class JobQueue {
 
     /** O que o worker precisa para avaliar. */
     public record JobInput(long jobId, long submissionId, UUID matchId, int round, byte[] content, String sha256,
-                           String kitId, String kitVersion, String hiddenTestsHash) {
+                           String kitId, String kitVersion, String hiddenTestsHash, String language) {
     }
 
     /** O que vai para evaluation_results / test_case_results. */
@@ -74,7 +74,7 @@ public class JobQueue {
     public JobInput load(ClaimedJob job) {
         return jdbc.queryForObject("""
                 SELECT s.id AS submission_id, s.match_id, s.round_number, s.content, s.sha256,
-                       kv.kit_id, kv.version, kv.hidden_tests_hash
+                       kv.kit_id, kv.version, kv.hidden_tests_hash, m.language
                 FROM submissions s
                 JOIN matches m ON m.id = s.match_id
                 JOIN kit_versions kv ON kv.id = m.kit_version_id
@@ -82,7 +82,7 @@ public class JobQueue {
                 """, (rs, n) -> new JobInput(job.id(), rs.getLong("submission_id"),
                 rs.getObject("match_id", UUID.class), rs.getInt("round_number"), rs.getBytes("content"),
                 rs.getString("sha256").strip(), rs.getString("kit_id"), rs.getString("version"),
-                rs.getString("hidden_tests_hash").strip()), job.submissionId());
+                rs.getString("hidden_tests_hash").strip(), rs.getString("language")), job.submissionId());
     }
 
     /**

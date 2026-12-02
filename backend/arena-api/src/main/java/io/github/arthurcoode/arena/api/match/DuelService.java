@@ -48,7 +48,7 @@ public class DuelService {
     }
 
     public record Invite(UUID matchId, String kitId, String kitTitle, Tier tier, boolean ranked, String hostName,
-                         boolean joined) {
+                         boolean joined, String language, String languageLabel) {
     }
 
     /** 128 bits aleatórios: o link É a autorização para entrar, então não pode ser adivinhado. */
@@ -88,7 +88,8 @@ public class DuelService {
         }
         Kit kit = catalog.byVersionId(match.getKitVersionId()).kit();
         String host = jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, match.getHostId());
-        return new Invite(match.getId(), kit.id(), kit.title(), match.getTier(), match.isRanked(), host, joined);
+        return new Invite(match.getId(), kit.id(), kit.title(), match.getTier(), match.isRanked(), host, joined,
+                match.getLanguage().id(), match.getLanguage().label());
     }
 
     /** Marca o jogador como pronto; devolve true quando os dois estão. Exige a partida travada. */
@@ -124,7 +125,7 @@ public class DuelService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void rate(MatchEntity match, Kit kit, long first, long second, double firstScore, Instant now) {
         if (match.isRanked()) {
-            ratings.apply(match.getId(), kit.language(), match.getTier().name(), first, second, firstScore, now);
+            ratings.apply(match.getId(), match.getLanguage().id(), match.getTier().name(), first, second, firstScore, now);
         }
     }
 

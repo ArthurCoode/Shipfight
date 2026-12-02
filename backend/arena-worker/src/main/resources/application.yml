@@ -27,3 +27,7 @@ arena:
     recovery-interval: 10s
     max-attempts: 3
     kits-dir: ${ARENA_KITS_DIR:kits}
+    # Bot dos desafios diários (ADR 0030). Sem segredo, fica desligado.
+    daily-dir: ${ARENA_DAILY_DIR:daily}
+    daily-secret: ${ARENA_DAILY_SECRET:}
+    zone: ${ARENA_ZONE:America/Sao_Paulo}

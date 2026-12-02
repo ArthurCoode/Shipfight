@@ -66,11 +66,15 @@ public class MatchSnapshots {
     public record OpponentView(String displayName, boolean ready, BigDecimal score, String result) {
     }
 
+    public record LanguageView(String id, String label, String mainFile, List<String> extensions) {
+    }
+
     public record MatchSnapshot(UUID id, String kitId, String kitVersion, String kitTitle, MatchMode mode, Tier tier,
                                 String state, Integer currentRound, int totalRounds, Instant serverTime,
                                 RoundView round, List<RoundView> rounds, BigDecimal myScore, BigDecimal maxScore,
                                 List<RoundScoreView> myRounds, GhostView ghost, String result,
-                                boolean ranked, String inviteCode, boolean ready, OpponentView opponent) {
+                                boolean ranked, String inviteCode, boolean ready, OpponentView opponent,
+                                LanguageView language) {
     }
 
     @Transactional(readOnly = true)
@@ -107,7 +111,14 @@ public class MatchSnapshots {
                 match.getState().name(), match.getCurrentRound(), kit.rounds().size(), clock.instant(), current, rounds,
                 MatchScoring.finalScore(outcomes), kit.maxScore(), myRounds, ghost, result,
                 match.isRanked(), created ? match.getInviteCode() : null, Boolean.TRUE.equals(ready),
-                opponent(match, userId, kit, times));
+                opponent(match, userId, kit, times),
+                new LanguageView(match.getLanguage().id(), match.getLanguage().label(), match.getLanguage().mainFile(), extensions(kit, match)));
+    }
+
+    /** O que o zip aceita: as da linguagem e as do kit. */
+    private static List<String> extensions(Kit kit, MatchEntity match) {
+        return java.util.stream.Stream.concat(match.getLanguage().extensions().stream(), kit.limits().allowedExtensions().stream())
+                .distinct().sorted().toList();
     }
 
     private OpponentView opponent(MatchEntity match, long userId, Kit kit, MatchScoring.RoundTimes times) {
