@@ -58,4 +58,4 @@ docker compose -p shipfight exec -T postgres pg_restore -U arena -d arena --clea
 
 Auditoria: `docker compose -p shipfight logs api | grep arena.audit`.
 
-Antes de abrir a convidados: [`docs/security-review.md`](../docs/security-review.md).
+Antes de abrir a convidados: a revisão de segurança (`docs/security-review.md`, fora do repositório).

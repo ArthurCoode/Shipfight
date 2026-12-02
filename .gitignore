@@ -12,3 +12,6 @@ node_modules/
 /arena-kits/
 # Desafios diários gerados: contêm testes ocultos e referências (ADR 0030).
 /daily/
+
+# Documentação interna (ADRs, planos e revisões): fica só na máquina
+docs/
