@@ -22,10 +22,13 @@ export const router = createRouter({
     { path: '/partidas', name: 'history', component: () => import('./views/HistoryView.vue'), meta: { title: 'Partidas' } },
     { path: '/partidas/:id', name: 'match', component: () => import('./views/MatchView.vue'), props: true, meta: { title: 'Partida' } },
     { path: '/partidas/:id/resultado', name: 'result', component: () => import('./views/ResultView.vue'), props: true, meta: { title: 'Resultado' } },
+    { path: '/conta', name: 'account', component: () => import('./views/AccountView.vue'), meta: { title: 'Conta' } },
+    { path: '/redefinir-senha', name: 'reset', component: () => import('./views/ResetPasswordView.vue'), meta: { public: true, bare: true, title: 'Redefinir senha' } },
+    { path: '/privacidade', name: 'privacy', component: () => import('./views/PrivacyView.vue'), meta: { public: true, bare: true, title: 'Privacidade' } },
     { path: '/convite/:code', name: 'invite', component: () => import('./views/InviteView.vue'), props: true, meta: { title: 'Convite' } },
     { path: '/:rest(.*)*', name: 'missing', component: () => import('./views/NotFoundView.vue'), meta: { public: true, bare: true, title: 'Página não encontrada' } },
   ],
-  scrollBehavior: (to, _from, saved) => saved ?? (to.hash ? { el: to.hash } : { top: 0 }),
+  scrollBehavior: (to, _from, saved) => saved ?? (to.hash && to.name !== 'reset' ? { el: to.hash } : { top: 0 }),
 })
 
 // Sem sessão, toda tela interna manda para /entrar. A API também barra (401):

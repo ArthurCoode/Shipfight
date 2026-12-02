@@ -27,7 +27,26 @@ sudo systemctl daemon-reload && sudo systemctl enable --now shipfight-worker
 
 # 4. Backup diário (copie o resultado para fora da máquina)
 sh deploy/backup.sh /var/backups/shipfight
+
+# 5. Alertas a cada 5 minutos (crontab do root). Sem problema, o script não diz nada.
+#    O tópico do ntfy funciona como senha: use um nome longo e aleatório.
+*/5 * * * * SHIPFIGHT_DOMAIN=seu.dominio SHIPFIGHT_ALERT_URL=https://ntfy.sh/<tópico> /opt/shipfight/deploy/check.sh
 ```
+
+## Beta fechado
+
+O cadastro exige convite (`ARENA_INVITE_ONLY=true` é o padrão do compose). Tudo pelo `deploy/admin.sh`, no servidor:
+
+```bash
+deploy/admin.sh invite "Ana (piloto)"     # código de uso único, 14 dias; mande por mensagem direta
+deploy/admin.sh invites                   # quais foram usados
+SHIPFIGHT_URL=https://seu.dominio deploy/admin.sh reset ana@exemplo.com   # link de 1 hora
+deploy/admin.sh reports                   # relatos enviados pelo botão "Relatar problema"
+```
+
+Os códigos e links aparecem uma vez só: o banco guarda o hash. Decisões em `docs/decisions/0031-beta-pratica-conta-e-operacao.md`.
+
+Parar toda execução de código de jogador: `sudo systemctl stop shipfight-worker`. Os envios ficam na fila.
 
 **Nunca** defina `ARENA_ALLOW_INSECURE_RUNTIME` nem `ARENA_ROUND_DURATION_OVERRIDE` em produção.
 

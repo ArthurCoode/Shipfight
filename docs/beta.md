@@ -1,6 +1,6 @@
 # Beta fechado
 
-> **Status:** em preparação. Nenhum item desta página foi executado ainda, salvo os marcados.
+> **Status:** código pronto para as fases A e B (ADR 0031). Falta a operação: VPS, domínio, a revisão de segurança assinada e as pessoas.
 
 ## O que o beta precisa responder
 
@@ -19,25 +19,26 @@ O que o beta **não** mede: rating. Todos os desafios são de treino (ADR 0027 e
 | **B. Beta fechado** | 10 a 15 convidados | VPS | 2 semanas | critérios de sucesso abaixo |
 | **C. Beta ampliado** | até 50 | VPS | 2 semanas | decidido com os dados da B |
 
-A fase A roda no Windows sem gVisor: só com pessoas de confiança, porque o código delas executa na máquina.
+A fase A roda no Windows sem gVisor: só com pessoas de confiança, porque o código delas executa na máquina. Roteiro em [`pilot.md`](pilot.md).
 
 ## Portões de entrada da fase B
 
 Código:
-- [ ] Desafios diários: cinco sabotagens recusadas, suíte completa e CI com gVisor verdes
-- [ ] PRs do redesenho e dos desafios diários na `main`
-- [ ] Cadastro restrito a convidados (hoje é **aberto**)
-- [ ] Jogador consegue testar antes de enviar (hoje só com os `.jsonl`, sem ferramenta)
-- [ ] "Concluir rodada", para não esperar o relógio
-- [ ] Canal para relatar problema de dentro do jogo
-- [ ] Excluir a própria conta; aviso de privacidade
-- [ ] Redefinição de senha, ao menos manual pelo organizador
+- [x] Desafios diários: cinco sabotagens recusadas, suíte completa e CI com gVisor verdes (PR #6)
+- [ ] PRs do redesenho (#5), dos desafios diários (#6) e do beta na `main`
+- [x] Cadastro restrito a convidados: `deploy/admin.sh invite`
+- [x] Testar antes de enviar: botão "Testar", com enviado, esperado, recebido e stderr dos casos públicos
+- [x] "Concluir rodada", para não esperar o relógio
+- [x] "Relatar problema" no menu; o organizador lê com `deploy/admin.sh reports`
+- [x] Excluir a própria conta, em Conta; aviso em `/privacidade`
+- [x] Redefinição de senha por link gerado pelo organizador: `deploy/admin.sh reset`
+- [ ] Alguém de fora leu um enunciado gerado (é a fase A)
 
 Operação:
 - [ ] VPS dedicado com gVisor, domínio e HTTPS (`deploy/README.md`)
 - [ ] Os 6 itens "só com o VPS" do `security-review.md`, e a assinatura
 - [ ] Backup diário fora da máquina, com restauração testada
-- [ ] Alerta quando `arena_daily_failures_total` subir, quando faltar o dia seguinte ou a fila passar de 30 s
+- [x] Alertas: `deploy/check.sh` no cron, com aviso por ntfy, Slack ou Discord (falta ligar no VPS)
 - [ ] `AttackTest` e a prova dos 15 desafios executados no próprio VPS
 
 ## Critérios de sucesso da fase B

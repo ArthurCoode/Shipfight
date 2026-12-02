@@ -40,6 +40,7 @@ services:
       ARENA_MANAGEMENT_ADDRESS: 0.0.0.0   # métricas na 8082, só dentro da rede do Compose
       # Só para demonstração/GIF: ex. ARENA_ROUND_DURATION_OVERRIDE=60s encurta todas as rodadas.
       ARENA_ROUND_DURATION_OVERRIDE: ${ARENA_ROUND_DURATION_OVERRIDE:-}
+      ARENA_INVITE_ONLY: ${ARENA_INVITE_ONLY:-false}   # piloto: true exige convite (deploy/admin.sh)
     volumes:
       # Kits de fora do repositório (ADR 0027): ARENA_KITS_DIR. "bind" explícito, senão um
       # caminho como "kits" seria lido como nome de volume.

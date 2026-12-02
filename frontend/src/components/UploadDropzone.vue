@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import AppIcon from './ui/AppIcon.vue'
 
-const props = defineProps<{ disabled?: boolean; busy?: boolean }>()
+const props = withDefaults(defineProps<{ disabled?: boolean; busy?: boolean; action?: string }>(), { action: 'Enviar' })
 const emit = defineEmits<{ file: [File] }>()
 
 const dragging = ref(false)
@@ -29,7 +29,7 @@ function drop(event: DragEvent) {
     <input ref="input" type="file" accept=".zip,application/zip" hidden tabindex="-1" @change="pick(($event.target as HTMLInputElement).files)" />
     <button type="button" :disabled="disabled" @click="input?.click()">
       <AppIcon :name="busy ? 'spinner' : 'upload'" :size="24" :class="{ spin: busy }" />
-      <strong>{{ busy ? 'Enviando…' : dragging ? 'Solte para enviar' : 'Enviar .zip' }}</strong>
+      <strong>{{ busy ? 'Enviando…' : dragging ? 'Solte o arquivo' : `${action} .zip` }}</strong>
       <span>Arraste aqui ou clique para escolher</span>
     </button>
   </div>
