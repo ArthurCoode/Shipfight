@@ -41,6 +41,12 @@ const errors: Record<string, string> = {
   UPLOAD_TOO_LARGE: 'O arquivo passa de 512 KB.',
   MATCH_NOT_FINISHED: 'A partida ainda não terminou.',
   MATCH_NOT_FOUND: 'Esta partida não existe ou não é sua.',
+  ROUND_FINISHED: 'Você já concluiu esta rodada.',
+  INVITE_REQUIRED: 'O cadastro está aberto só para convidados. Informe o código do convite.',
+  INVALID_INVITE: 'Convite inválido, vencido ou já usado.',
+  INVALID_RESET: 'Este link de redefinição não vale mais. Peça um novo ao organizador.',
+  WRONG_PASSWORD: 'A senha atual está incorreta.',
+  HAS_ACTIVE_MATCHES: 'Você tem partidas em aberto. Termine ou desista delas em Partidas antes de excluir a conta.',
 }
 
 export function explain(error: unknown, fallback = 'Não foi possível falar com o servidor.'): string {

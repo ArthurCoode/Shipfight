@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { api } from '../api/http'
-import type { MatchSnapshot, Submission } from '../api/types'
+import type { MatchSnapshot, Practice, Submission } from '../api/types'
 import { createServerClock, type ServerClock } from '../lib/serverClock'
 
 /**
@@ -15,6 +15,7 @@ export const useMatchStore = defineStore('match', () => {
   const snapshot = ref<MatchSnapshot | null>(null)
   const clock = shallowRef<ServerClock | null>(null)
   const submissions = ref<Submission[]>([])
+  const practices = ref<Practice[]>([])
   const connected = ref(false)
   const error = ref<string | null>(null)
   let refreshedAt = -Infinity
@@ -30,7 +31,7 @@ export const useMatchStore = defineStore('match', () => {
 
   async function refresh(id: string) {
     applySnapshot(await api.get<MatchSnapshot>(`/api/matches/${id}`))
-    await refreshSubmissions()
+    await Promise.all([refreshSubmissions(), refreshPractices()])
     refreshedAt = performance.now()
   }
 
@@ -44,6 +45,18 @@ export const useMatchStore = defineStore('match', () => {
       `/api/matches/${current.id}/rounds/${current.currentRound}/submissions`,
     )
   }
+
+  async function refreshPractices() {
+    const current = snapshot.value
+    if (!current?.currentRound) {
+      practices.value = []
+      return
+    }
+    practices.value = await api.get<Practice[]>(`/api/matches/${current.id}/rounds/${current.currentRound}/practice`)
+  }
+
+  /** Só busca os testes de novo quando há um na fila: o limite é de 30 requisições por minuto. */
+  const practicePending = () => practices.value.some((p) => p.status === 'QUEUED' || p.status === 'RUNNING')
 
   function connect(id: string) {
     disconnect()
@@ -67,7 +80,10 @@ export const useMatchStore = defineStore('match', () => {
       applySnapshot(JSON.parse((event as MessageEvent).data))
     })
     for (const name of ['submission.received', 'evaluation.completed', 'round.started']) {
-      source.addEventListener(name, () => void refreshSubmissions().catch(() => undefined))
+      source.addEventListener(name, () => {
+        void refreshSubmissions().catch(() => undefined)
+        if (name === 'round.started' || practicePending()) void refreshPractices().catch(() => undefined)
+      })
     }
   }
 
@@ -86,6 +102,21 @@ export const useMatchStore = defineStore('match', () => {
     applySnapshot(await api.post<MatchSnapshot>(`/api/matches/${id}/abandon`))
   }
 
+  async function practice(file: File) {
+    const current = snapshot.value
+    if (!current?.currentRound) {
+      return
+    }
+    const form = new FormData()
+    form.append('file', file)
+    await api.post(`/api/matches/${current.id}/rounds/${current.currentRound}/practice`, form)
+    await refreshPractices()
+  }
+
+  async function finishRound(id: string, round: number) {
+    applySnapshot(await api.post<MatchSnapshot>(`/api/matches/${id}/rounds/${round}/finish`))
+  }
+
   async function submit(file: File) {
     const current = snapshot.value
     if (!current?.currentRound) {
@@ -99,7 +130,7 @@ export const useMatchStore = defineStore('match', () => {
   }
 
   return {
-    snapshot, clock, submissions, connected, error, matchId,
-    refresh, refreshSubmissions, connect, disconnect, start, abandon, submit,
+    snapshot, clock, submissions, practices, connected, error, matchId,
+    refresh, refreshSubmissions, refreshPractices, connect, disconnect, start, abandon, submit, practice, finishRound,
   }
 })

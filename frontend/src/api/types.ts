@@ -87,6 +87,7 @@ export interface MatchSnapshot {
   ready: boolean
   opponent: OpponentView | null
   language: { id: string; label: string; mainFile: string; extensions: string[] }
+  finishedRound: boolean // você concluiu a rodada atual antes do prazo
 }
 
 export interface OpponentView {
@@ -94,6 +95,7 @@ export interface OpponentView {
   ready: boolean
   score: number // só as rodadas já fechadas
   result: MatchResultCode
+  finishedRound: boolean
 }
 
 export interface DuelInvite {
@@ -135,6 +137,25 @@ export interface Evaluation {
   total: number | null
   score: number | null
   cases: CaseView[]
+  feedback: FeedbackMessage[]
+}
+
+/** Teste com os casos PÚBLICOS: o detalhe (enviado, esperado, recebido) e o stderr vêm completos. */
+export interface PracticeCase {
+  name: string
+  round: number
+  status: string
+  detail: string | null
+}
+
+export interface Practice {
+  id: number
+  receivedAt: string
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'
+  passed: number | null
+  total: number | null
+  cases: PracticeCase[]
+  stderr: string | null
   feedback: FeedbackMessage[]
 }
 

@@ -25,8 +25,8 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = await api.post<User>('/api/auth/login', { email, password })
   }
 
-  async function register(email: string, displayName: string, password: string) {
-    await api.post<User>('/api/auth/register', { email, displayName, password })
+  async function register(email: string, displayName: string, password: string, inviteCode?: string) {
+    await api.post<User>('/api/auth/register', { email, displayName, password, inviteCode: inviteCode?.trim() || undefined })
     await login(email, password)
   }
 

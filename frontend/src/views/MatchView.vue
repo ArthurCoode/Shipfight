@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { api } from '../api/http'
 import DuelRoom from '../components/DuelRoom.vue'
 import GhostBar from '../components/GhostBar.vue'
+import PracticeResult from '../components/PracticeResult.vue'
 import SubmissionList from '../components/SubmissionList.vue'
 import UploadDropzone from '../components/UploadDropzone.vue'
 import VersusTrack, { type VersusState } from '../components/VersusTrack.vue'
@@ -34,6 +35,10 @@ const loadError = ref<string | null>(null)
 const starting = ref(false)
 const asking = ref(false)
 const leaving = ref(false)
+// Testar (casos públicos, não vale ponto) ou Enviar (vale ponto). Começa em Testar: é o caminho seguro.
+const mode = ref<'practice' | 'submit'>('practice')
+const finishing = ref(false)
+const askingFinish = ref(false)
 
 // Só vale o snapshot DESTA partida: o store pode ainda guardar o da anterior.
 const match = computed(() => (store.snapshot?.id === props.id ? store.snapshot : null))
@@ -46,7 +51,8 @@ const left = computed(() => {
   const round = match.value?.round
   return round ? Math.min(1, remaining.value / (Date.parse(round.endsAt) - Date.parse(round.startsAt))) : 0
 })
-const canSubmit = computed(() => match.value?.state === 'ROUND_ACTIVE' && remaining.value > 0)
+const canSubmit = computed(() => match.value?.state === 'ROUND_ACTIVE' && remaining.value > 0 && !match.value.finishedRound)
+const practices = computed(() => store.practices.length)
 const attempts = computed(() => store.submissions.filter((s) => s.status !== 'LATE').length)
 
 const abandonedMessage = computed(() => {
@@ -142,14 +148,37 @@ async function upload(file: File) {
   uploading.value = true
   uploadError.value = null
   try {
-    await store.submit(file)
+    if (mode.value === 'practice') await store.practice(file)
+    else await store.submit(file)
   } catch (e) {
     uploadError.value = explain(e, 'Falha no envio. Tente de novo.')
-    await store.refreshSubmissions().catch(() => undefined)
+    await (mode.value === 'practice' ? store.refreshPractices() : store.refreshSubmissions()).catch(() => undefined)
   } finally {
     uploading.value = false
   }
 }
+
+async function finish() {
+  const m = match.value
+  if (!m?.currentRound) return
+  actionError.value = null
+  finishing.value = true
+  try {
+    await store.finishRound(m.id, m.currentRound)
+  } catch (e) {
+    actionError.value = explain(e, 'Não foi possível concluir a rodada.')
+  } finally {
+    finishing.value = false
+    askingFinish.value = false
+  }
+}
+const finishQuestion = computed(() => ({
+  title: `Concluir a rodada ${match.value?.currentRound}?`,
+  text: match.value?.mode === 'DUEL'
+    ? 'Você não poderá enviar mais nada nesta rodada. Ela fecha quando o adversário também concluir, ou no prazo.'
+    : 'Você não poderá enviar mais nada nesta rodada. Vale o último envio, e a rodada fecha agora.',
+  confirm: 'Concluir rodada',
+}))
 </script>
 
 <template>
@@ -181,7 +210,7 @@ async function upload(file: File) {
         <ol>
           <li><strong>Baixe o starter.</strong> É o projeto que você vai evoluir. Enviado sem mudanças, ele falha em todos os testes. <a class="link" :href="starterUrl(match.kitId, match.language.id)" download>Baixar starter</a></li>
           <li><strong>Leia o enunciado</strong> quando a rodada abrir e implemente no seu editor.</li>
-          <li><strong>Compacte e envie o .zip.</strong> Vale o último envio da rodada, avaliado por testes ocultos.</li>
+          <li><strong>Teste, depois envie.</strong> "Testar" roda os testes públicos e mostra o que seu programa respondeu, sem gastar envio. "Enviar" vale ponto: conta o último envio, avaliado por testes ocultos.</li>
           <li><strong>A próxima rodada abre sozinha</strong> e continua sobre o mesmo código. Quebrar algo anterior custa pontos.</li>
         </ol>
       </div>
@@ -214,6 +243,9 @@ async function upload(file: File) {
       <p v-if="match.state === 'ROUND_EVALUATING'" class="alert warn" role="status"><AppIcon name="spinner" class="spin" />
         <span>Prazo encerrado. Avaliando o último envio da rodada {{ match.currentRound }}. {{ match.currentRound === match.totalRounds ? 'O resultado sai em instantes.' : 'A próxima começa em instantes.' }}</span></p>
       <p v-if="!store.connected" class="alert warn" role="status"><AppIcon name="spinner" class="spin" /> Reconectando ao servidor. O relógio continua valendo.</p>
+      <p v-if="match.finishedRound && match.state === 'ROUND_ACTIVE'" class="alert ok" role="status"><AppIcon name="check" />
+        <span>Você concluiu a rodada {{ match.currentRound }}. {{ match.opponent && !match.opponent.finishedRound ? `Ela fecha quando ${match.opponent.displayName} concluir, ou no prazo.` : 'Fechando…' }}</span></p>
+      <p v-else-if="match.opponent?.finishedRound && match.state === 'ROUND_ACTIVE'" class="muted small" role="status">{{ match.opponent.displayName }} concluiu esta rodada. Você tem até o prazo.</p>
       <p v-if="match.opponent" class="muted small">O placar do adversário atualiza ao fim de cada rodada.</p>
       <GhostBar v-if="match.ghost" :ghost="match.ghost" :rounds="match.rounds" :server-now="serverNow" :max-score="match.maxScore" :my-score="match.myScore" />
 
@@ -226,23 +258,38 @@ async function upload(file: File) {
         </article>
         <aside class="stack">
           <div class="panel stack">
-            <div class="panel-head" style="margin: 0"><h2>Enviar solução</h2><span class="small muted num">{{ attempts }} de 10 envios</span></div>
-            <UploadDropzone :disabled="!canSubmit || uploading || attempts >= 10" :busy="uploading" @file="upload" />
+            <div class="modes" role="radiogroup" aria-label="O que fazer com o .zip">
+              <label class="mode-opt"><input v-model="mode" type="radio" value="practice" /><span><strong>Testar</strong><small>Testes públicos · não vale ponto</small></span></label>
+              <label class="mode-opt"><input v-model="mode" type="radio" value="submit" /><span><strong>Enviar</strong><small>Testes ocultos · vale ponto</small></span></label>
+            </div>
+            <UploadDropzone :action="mode === 'practice' ? 'Testar' : 'Enviar'" :busy="uploading"
+                            :disabled="!canSubmit || uploading || (mode === 'submit' ? attempts >= 10 : practices >= 20)" @file="upload" />
             <p v-if="uploadError" class="alert bad" role="alert"><AppIcon name="alert" /> {{ uploadError }}</p>
-            <p class="muted small">Altere o starter, compacte com o <code>{{ match.language.mainFile }}</code> na raiz e envie. Só são aceitos arquivos {{ match.language.extensions.join(', ') }}. Você pode reenviar até o prazo: vale o último.</p>
+            <p class="muted small">
+              <template v-if="mode === 'practice'">Roda os testes públicos desta rodada e das anteriores e mostra o que seu programa respondeu. Não gasta envio.</template>
+              <template v-else>Vale o último envio da rodada, avaliado por testes ocultos. <span class="num">{{ attempts }} de 10</span> envios usados.</template>
+              Compacte com o <code>{{ match.language.mainFile }}</code> na raiz. Só são aceitos arquivos {{ match.language.extensions.join(', ') }}.
+            </p>
             <div class="files">
               <a class="link small" :href="starterUrl(match.kitId, match.language.id)" download>Baixar starter</a>
               <a class="link small" :href="`/api/matches/${match.id}/rounds/${match.currentRound}/public-tests`" :download="`round-${match.currentRound}.jsonl`">Testes públicos da rodada</a>
             </div>
           </div>
+          <div v-if="store.practices.length" class="panel"><div class="panel-head"><h2>Último teste</h2><span class="small muted num">{{ practices }} de 20</span></div>
+            <PracticeResult :practice="store.practices[0]" /></div>
           <div class="panel"><div class="panel-head"><h2>Seus envios</h2></div><SubmissionList :submissions="store.submissions" /></div>
           <p v-if="actionError" class="alert bad" role="alert"><AppIcon name="alert" /> {{ actionError }}</p>
-          <button class="btn danger" type="button" @click="asking = true"><AppIcon name="flag" /> Desistir</button>
+          <div class="row">
+            <button v-if="match.state === 'ROUND_ACTIVE' && !match.finishedRound" class="btn" type="button" :disabled="finishing || attempts === 0"
+                    :title="attempts === 0 ? 'Envie uma solução antes de concluir' : undefined" @click="askingFinish = true"><AppIcon name="check" /> Concluir rodada</button>
+            <button class="btn danger" type="button" @click="asking = true"><AppIcon name="flag" /> Desistir</button>
+          </div>
         </aside>
       </div>
     </section>
 
     <ConfirmDialog :open="asking" v-bind="question" :busy="leaving" @close="asking = false" @confirm="abandon" />
+    <ConfirmDialog :open="askingFinish" v-bind="finishQuestion" :busy="finishing" tone="primary" @close="askingFinish = false" @confirm="finish" />
   </div>
 </template>
 
@@ -273,6 +320,14 @@ async function upload(file: File) {
 .time { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--silver-2); transform-origin: left; transition: transform 250ms linear; }
 .time.urgent { background: var(--ember); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: 1rem; align-items: start; margin-top: .5rem; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.mode-opt { position: relative; cursor: pointer; }
+.mode-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.mode-opt span { display: grid; gap: .1rem; padding: .6rem .8rem; border: 1px solid var(--line-2); border-radius: var(--r); transition: border-color var(--fast), background var(--fast); }
+.mode-opt small { font-size: .78rem; color: var(--silver-2); }
+.mode-opt:hover span { border-color: var(--silver-2); }
+.mode-opt input:checked + span { border-color: var(--ember); background: #ff6b2412; }
+.mode-opt input:focus-visible + span { outline: 2px solid var(--ember); outline-offset: 3px; }
 .files { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 .files a { padding-block: .3rem; }
 @media (max-width: 1000px) { .layout { grid-template-columns: minmax(0, 1fr); } }
