@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import AppIcon from './ui/AppIcon.vue'
 
-const props = defineProps<{ disabled?: boolean; busy?: boolean }>()
+const props = withDefaults(defineProps<{ disabled?: boolean; busy?: boolean; action?: string }>(), { action: 'Enviar' })
 const emit = defineEmits<{ file: [File] }>()
 
 const dragging = ref(false)
@@ -29,7 +29,7 @@ function drop(event: DragEvent) {
     <input ref="input" type="file" accept=".zip,application/zip" hidden tabindex="-1" @change="pick(($event.target as HTMLInputElement).files)" />
     <button type="button" :disabled="disabled" @click="input?.click()">
       <AppIcon :name="busy ? 'spinner' : 'upload'" :size="24" :class="{ spin: busy }" />
-      <strong>{{ busy ? 'Enviando…' : dragging ? 'Solte para enviar' : 'Enviar .zip' }}</strong>
+      <strong>{{ busy ? 'Enviando…' : dragging ? 'Solte o arquivo' : `${action} .zip` }}</strong>
       <span>Arraste aqui ou clique para escolher</span>
     </button>
   </div>
@@ -40,7 +40,7 @@ button { width: 100%; display: grid; justify-items: center; gap: .3rem; padding:
 button .icon { color: var(--ember); margin-bottom: .25rem; }
 strong { color: var(--white); font-weight: 600; }
 button span { font-size: .875rem; color: var(--silver-2); }
-button:hover:not(:disabled), .dragging button { border-color: var(--ember); border-style: solid; background: #ff6b240d; }
+button:hover:not(:disabled), .dragging button { border-color: var(--ember); border-style: solid; background: #ff7a1a0d; }
 button:disabled { cursor: not-allowed; }
 button:disabled:not(.busy *) strong, button:disabled:not(.busy *) .icon { color: var(--silver-2); }
 </style>

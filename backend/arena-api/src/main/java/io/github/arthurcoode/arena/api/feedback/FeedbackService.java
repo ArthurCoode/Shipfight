@@ -45,6 +45,13 @@ public class FeedbackService {
         return current -> engine.explain(round, current, previous, FeedbackEngine.Visibility.HIDDEN, null);
     }
 
+    /** Testes públicos: o motor pode mostrar o trecho do log (ADR 0023). */
+    public java.util.function.BiFunction<List<CaseOutcome>, String, List<FeedbackMessage>> practice(Kit kit, int round) {
+        FeedbackEngine engine = new FeedbackEngine(kit.hints(), kit.limits().caseTimeoutMs());
+        return (cases, stderr) -> engine.explain(round, cases, List.of(), FeedbackEngine.Visibility.PUBLIC, stderr)
+                .stream().filter(m -> m.type() != io.github.arthurcoode.arena.core.feedback.FeedbackMessage.Type.HINT).toList();
+    }
+
     public List<CaseOutcome> casesOf(long resultId) {
         return jdbc.query("SELECT case_name, case_round, status FROM test_case_results WHERE result_id = ? ORDER BY position",
                 (rs, n) -> new CaseOutcome(rs.getString(1), rs.getInt(2), CaseStatus.valueOf(rs.getString(3))), resultId);

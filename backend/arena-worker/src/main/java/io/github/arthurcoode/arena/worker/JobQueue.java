@@ -40,13 +40,14 @@ public class JobQueue {
 
     /** O que o worker precisa para avaliar. */
     public record JobInput(long jobId, long submissionId, UUID matchId, int round, byte[] content, String sha256,
-                           String kitId, String kitVersion, String hiddenTestsHash, String language) {
+                           String kitId, String kitVersion, String hiddenTestsHash, String language, boolean practice) {
     }
 
     /** O que vai para evaluation_results / test_case_results. */
     public record StoredResult(int passed, int total, BigDecimal score, long durationMs, String kitVersion,
                                String hiddenTestsHash, String runtimeImage, String harnessVersion,
-                               String submissionSha256, String stderr, List<CaseResult> cases) {
+                               String submissionSha256, String stderr, List<CaseResult> cases,
+                               boolean practice) {
     }
 
     /**
@@ -61,7 +62,7 @@ public class JobQueue {
                 WHERE id = (
                   SELECT id FROM evaluation_jobs
                   WHERE status = 'PENDING'
-                  ORDER BY created_at, id
+                  ORDER BY priority, created_at, id
                   FOR UPDATE SKIP LOCKED
                   LIMIT 1
                 )
@@ -74,7 +75,7 @@ public class JobQueue {
     public JobInput load(ClaimedJob job) {
         return jdbc.queryForObject("""
                 SELECT s.id AS submission_id, s.match_id, s.round_number, s.content, s.sha256,
-                       kv.kit_id, kv.version, kv.hidden_tests_hash, m.language
+                       kv.kit_id, kv.version, kv.hidden_tests_hash, m.language, s.status = 'PRACTICE' AS practice
                 FROM submissions s
                 JOIN matches m ON m.id = s.match_id
                 JOIN kit_versions kv ON kv.id = m.kit_version_id
@@ -82,7 +83,7 @@ public class JobQueue {
                 """, (rs, n) -> new JobInput(job.id(), rs.getLong("submission_id"),
                 rs.getObject("match_id", UUID.class), rs.getInt("round_number"), rs.getBytes("content"),
                 rs.getString("sha256").strip(), rs.getString("kit_id"), rs.getString("version"),
-                rs.getString("hidden_tests_hash").strip(), rs.getString("language")), job.submissionId());
+                rs.getString("hidden_tests_hash").strip(), rs.getString("language"), rs.getBoolean("practice")), job.submissionId());
     }
 
     /**
@@ -110,10 +111,12 @@ public class JobQueue {
             int position = 0;
             for (CaseResult testCase : result.cases()) {
                 jdbc.update("""
-                        INSERT INTO test_case_results (result_id, position, case_name, case_round, status, duration_ms)
-                        VALUES (?, ?, ?, ?, ?, ?)
+                        INSERT INTO test_case_results (result_id, position, case_name, case_round, status, duration_ms, detail)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
                         """, resultId, position++, testCase.name(), testCase.round(), testCase.status().name(),
-                        (int) Math.min(Integer.MAX_VALUE, testCase.durationMs()));
+                        (int) Math.min(Integer.MAX_VALUE, testCase.durationMs()),
+                        // Diagnóstico só de caso PÚBLICO: o de um oculto revelaria o teste (ADR 0023).
+                        result.practice() ? testCase.detail() : null);
             }
             jdbc.queryForObject("SELECT pg_notify('evaluation_done', ?)", Object.class, String.valueOf(job.id()));
             return true;

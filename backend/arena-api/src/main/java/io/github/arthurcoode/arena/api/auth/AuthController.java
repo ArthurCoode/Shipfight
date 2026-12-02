@@ -44,10 +44,18 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final LoginGuard guard;
+    private final AccountService accounts;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final boolean inviteOnly;
 
     public AuthController(UserRepository users, PasswordEncoder passwordEncoder,
                           AuthenticationManager authenticationManager,
-                          SecurityContextRepository securityContextRepository, LoginGuard guard) {
+                          SecurityContextRepository securityContextRepository, LoginGuard guard,
+                          AccountService accounts, org.springframework.jdbc.core.JdbcTemplate jdbc,
+                          @org.springframework.beans.factory.annotation.Value("${arena.registration.invite-only:false}") boolean inviteOnly) {
+        this.accounts = accounts;
+        this.jdbc = jdbc;
+        this.inviteOnly = inviteOnly;
         this.guard = guard;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
@@ -58,7 +66,8 @@ public class AuthController {
     public record RegisterRequest(
             @NotBlank @Email @Size(max = 255) String email,
             @NotBlank @Size(max = 60) String displayName,
-            @NotBlank @Size(min = 8, max = 72) String password) { // BCrypt usa no máximo 72 bytes
+            @NotBlank @Size(min = 8, max = 72) String password,
+            String inviteCode) { // BCrypt usa no máximo 72 bytes
     }
 
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {
@@ -90,6 +99,9 @@ public class AuthController {
                     passwordEncoder.encode(request.password())));
         } catch (DataIntegrityViolationException e) { // dois cadastros simultâneos do mesmo e-mail
             throw ApiException.conflict("EMAIL_TAKEN", "já existe uma conta com este e-mail");
+        }
+        if (inviteOnly) {
+            accounts.claimInvite(request.inviteCode(), user.getId()); // erro aqui desfaz o cadastro
         }
         AuditLog.record("register", user.getId(), ip, "");
         return UserView.of(ArenaUser.from(user));
@@ -123,6 +135,8 @@ public class AuthController {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities()));
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        httpRequest.getSession().setAttribute(SessionVersionFilter.ATTRIBUTE,
+                jdbc.queryForObject("SELECT session_version FROM users WHERE id = ?", Integer.class, user.id()));
         AuditLog.record("login", user.id(), ip, "");
         return UserView.of(user);
     }

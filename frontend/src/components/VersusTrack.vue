@@ -68,6 +68,6 @@ const initial = (name: string | null) => name?.trim().charAt(0).toUpperCase() ??
 }
 @media (prefers-reduced-motion: reduce) {
   .moving .tick { animation: none; }
-  .moving .tick.left { background: #ff6b2480; }
+  .moving .tick.left { background: #ff7a1a80; }
 }
 </style>

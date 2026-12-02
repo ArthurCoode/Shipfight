@@ -6,7 +6,7 @@ import DuelRoom from './DuelRoom.vue'
 const room = (over: Partial<MatchSnapshot>) => ({
   inviteCode: 'abc123', ranked: false, ready: false, opponent: null, ...over,
 }) as MatchSnapshot
-const bia = { displayName: 'Bia', ready: false, score: 0, result: null }
+const bia = { displayName: 'Bia', ready: false, score: 0, result: null, finishedRound: false }
 const open = (over: Partial<MatchSnapshot>) => mount(DuelRoom, { props: { match: room(over), busy: false } })
 
 describe('DuelRoom', () => {

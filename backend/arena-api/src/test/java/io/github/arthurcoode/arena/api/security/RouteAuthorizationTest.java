@@ -45,6 +45,17 @@ class RouteAuthorizationTest extends ApiTestSupport {
             Map.entry("POST /api/auth/register", Access.PUBLIC),
             Map.entry("POST /api/auth/login", Access.PUBLIC),
             Map.entry("GET /api/auth/csrf", Access.PUBLIC),
+            Map.entry("GET /api/auth/config", Access.PUBLIC),
+            Map.entry("POST /api/auth/password-reset", Access.PUBLIC),
+            Map.entry("POST /api/me/password", Access.LOGGED_IN),
+            Map.entry("DELETE /api/me", Access.LOGGED_IN),
+            Map.entry("POST /api/reports", Access.LOGGED_IN),
+            Map.entry("POST /api/matches/{id}/rounds/{round}/finish", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/repo-check", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/rounds/{round}/submissions/repo", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/rounds/{round}/practice/repo", Access.PLAYER),
+            Map.entry("GET /api/matches/{matchId}/rounds/{round}/practice", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/rounds/{round}/practice", Access.PLAYER),
             Map.entry("GET /api/kits", Access.PUBLIC),
             Map.entry("GET /api/kits/daily", Access.PUBLIC),
             Map.entry("GET /api/kits/{kitId}/starter.zip", Access.PUBLIC),
@@ -85,11 +96,13 @@ class RouteAuthorizationTest extends ApiTestSupport {
         String[] parts = route.split(" ");
         String path = parts[1].replace("{id}", match.toString()).replace("{matchId}", match.toString())
                 .replace("{round}", "1").replace("{kitId}", "api-tarefas").replace("{code}", "inexistente");
-        if (route.startsWith("POST") && route.endsWith("/submissions")) {
+        if (route.startsWith("POST") && (route.endsWith("/submissions") || route.endsWith("/practice"))) {
             return multipart(path).file(new MockMultipartFile("file", "s.zip", "application/zip", new byte[] {1}));
         }
         MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.request(HttpMethod.valueOf(parts[0]), path);
-        return parts[0].equals("POST") ? builder.contentType(MediaType.APPLICATION_JSON).content("{}") : builder;
+        // Repositório: um link inválido, para o dono receber 422 sem o teste sair para a internet.
+        String body = route.endsWith("/repo") || route.endsWith("/repo-check") ? "{\"url\":\"x\"}" : "{}";
+        return parts[0].equals("POST") ? builder.contentType(MediaType.APPLICATION_JSON).content(body) : builder;
     }
 
     private int status(MockHttpServletRequestBuilder request) throws Exception {

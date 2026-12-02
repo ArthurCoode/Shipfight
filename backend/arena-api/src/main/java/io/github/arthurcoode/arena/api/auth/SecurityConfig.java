@@ -46,11 +46,13 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, Clock clock, MatchEventBus bus,
+                                            org.springframework.jdbc.core.JdbcTemplate jdbc,
                                             @Value("${arena.rate-limit.enabled:true}") boolean rateLimit) throws Exception {
         if (rateLimit) {
             // Depois da autenticação (o limite é por usuário) e antes da autorização e do controller.
             http.addFilterAfter(new RateLimitFilter(clock), AnonymousAuthenticationFilter.class);
         }
+        http.addFilterAfter(new SessionVersionFilter(jdbc), AnonymousAuthenticationFilter.class);
         http
                 // A API só devolve dados: nada dela pode virar página, script ou frame. O CSP do
                 // frontend fica no proxy que o serve (deploy/Caddyfile).
@@ -68,8 +70,8 @@ public class SecurityConfig {
                         // (dispatch ASYNC). A requisição original JÁ foi autorizada; sem isto o
                         // Spring Security barraria o próprio fluxo de eventos.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/kits", "/api/kits/daily", "/api/kits/*/starter.zip").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/password-reset").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/config", "/api/kits", "/api/kits/daily", "/api/kits/*/starter.zip").permitAll()
                         // Métricas: sem login para o Prometheus coletar, mas numa porta de gestão
                         // separada (8082), que nunca é publicada. Na porta da API elas não existem.
                         .requestMatchers("/actuator/health", "/actuator/prometheus", "/error").permitAll()
@@ -96,6 +98,7 @@ public class SecurityConfig {
     @Bean
     UserDetailsService userDetailsService(UserRepository users) {
         return email -> users.findByEmailIgnoreCase(email)
+                .filter(user -> user.getDeletedAt() == null)
                 .map(ArenaUser::from)
                 .orElseThrow(() -> new UsernameNotFoundException("usuário não encontrado"));
     }

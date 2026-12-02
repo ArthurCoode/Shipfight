@@ -10,6 +10,8 @@ export default defineConfig({
   plugins: [vue()],
   server: {
     port: 5173,
+    // Piloto por túnel (docs/pilot.md): VITE_ALLOWED_HOSTS=.trycloudflare.com. Sem a variável, só localhost.
+    allowedHosts: process.env.VITE_ALLOWED_HOSTS?.split(','),
     proxy: {
       '/api': { target: apiTarget, changeOrigin: false },
     },

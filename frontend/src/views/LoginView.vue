@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../api/http'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/ui/AppIcon.vue'
 import BrandMark from '../components/ui/BrandMark.vue'
@@ -17,6 +18,10 @@ const email = ref('')
 const displayName = ref('')
 const password = ref('')
 const visible = ref(false)
+const inviteCode = ref(typeof route.query.convite === 'string' ? route.query.convite : '')
+const inviteOnly = ref(false)
+const forgot = ref(false)
+onMounted(() => api.get<{ inviteOnly: boolean }>('/api/auth/config').then((c) => { inviteOnly.value = c.inviteOnly }).catch(() => undefined))
 const loading = ref(false)
 const error = ref<string | null>(null)
 const invited = computed(() => String(route.query.voltar ?? '').startsWith('/convite/'))
@@ -33,7 +38,7 @@ async function submit() {
     if (mode.value === 'login') {
       await auth.login(email.value, password.value)
     } else {
-      await auth.register(email.value, displayName.value, password.value)
+      await auth.register(email.value, displayName.value, password.value, inviteOnly.value ? inviteCode.value : undefined)
     }
     arena.clear()
     await router.push(typeof route.query.voltar === 'string' ? route.query.voltar : { name: 'dashboard' })
@@ -51,7 +56,7 @@ async function submit() {
       <RouterLink to="/" aria-label="Shipfight, página inicial"><BrandMark /></RouterLink>
       <p class="line">Três rodadas.<br />Um projeto.<br /><em>O mesmo relógio.</em></p>
       <svg class="strike" viewBox="0 0 400 500" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-        <path d="M250 0h150L130 500H-20z" fill="#1e2127" /><path d="M330 140h62L196 500h-62z" fill="#ff6b24" />
+        <path d="M250 0h150L130 500H-20z" fill="#1e2127" /><path d="M330 140h62L196 500h-62z" fill="#ff7a1a" />
       </svg>
     </aside>
     <main id="conteudo" tabindex="-1">
@@ -63,6 +68,10 @@ async function submit() {
         </div>
         <form class="stack" :aria-busy="loading" @submit.prevent="submit">
           <label class="field">E-mail <input v-model="email" class="input" type="email" autocomplete="email" required /></label>
+          <label v-if="mode === 'register' && inviteOnly" class="field">Código do convite
+            <input v-model="inviteCode" class="input" autocomplete="off" spellcheck="false" required aria-describedby="convite-ajuda" />
+            <span id="convite-ajuda" class="muted small">O Shipfight está em beta fechado. O código vale para uma conta.</span>
+          </label>
           <label v-if="mode === 'register'" class="field">Nome de exibição <input v-model="displayName" class="input" maxlength="60" autocomplete="nickname" required /></label>
           <div class="field">
             <label for="senha">Senha</label>
@@ -80,7 +89,13 @@ async function submit() {
             {{ loading ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta e entrar' }}
           </button>
         </form>
-        <button type="button" class="btn quiet" @click="toggle">{{ mode === 'login' ? 'Ainda não tenho conta' : 'Já tenho conta' }}</button>
+        <div class="row links">
+          <button type="button" class="btn quiet" @click="toggle">{{ mode === 'login' ? 'Ainda não tenho conta' : 'Já tenho conta' }}</button>
+          <button v-if="mode === 'login'" type="button" class="btn quiet" :aria-expanded="forgot" @click="forgot = !forgot">Esqueci a senha</button>
+        </div>
+        <p v-if="forgot" class="alert warn" role="status"><AppIcon name="info" />
+          <span>Durante o beta, a redefinição é feita pelo organizador: peça a ele um link. O link vale uma vez, por 1 hora.</span></p>
+        <p v-if="mode === 'register'" class="muted small">Ao criar a conta, você concorda com o que está em <RouterLink class="link" :to="{ name: 'privacy' }">Privacidade</RouterLink>.</p>
       </div>
     </main>
   </div>
@@ -101,6 +116,7 @@ main { display: grid; place-items: center; padding: 2rem var(--gutter); }
 .secret .input { padding-right: 6rem; }
 .secret .btn { position: absolute; right: 2px; top: 2px; min-height: 44px; }
 .mobile-brand { display: none; }
+.links { justify-content: space-between; }
 @media (max-width: 860px) {
   .auth { grid-template-columns: 1fr; }
   aside { display: none; }

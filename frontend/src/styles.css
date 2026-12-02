@@ -1,14 +1,16 @@
 /* Shipfight: sistema visual.
-   Uma cor de ação (laranja) e a prata para todo o resto. Verde e vermelho existem só para
+   Cores da marca (docs/brand.md): laranja #ff7a1a para ação, azul #4f9cf9 só na marca e
+   no lado "você" quando houver; a prata para todo o resto. Verde e vermelho existem só para
    VEREDITO (passou/falhou, venceu/perdeu), sempre acompanhados de texto ou ícone. */
 :root {
-  --night: #101114;
+  --night: #0e1116;
   --deep: #17191e;
   --raised: #1e2127;
   --silver: #d5d7dc;
   --silver-2: #92969f;
-  --ember: #ff6b24;
-  --ember-hi: #ff8447;
+  --ember: #ff7a1a;
+  --ember-hi: #ff9447;
+  --blue: #4f9cf9;
   --white: #f3f4f6;
   --ok: #7cc49a;
   --bad: #f0756b;
@@ -102,7 +104,7 @@ svg { display: block; }
 .alert { display: flex; gap: .7rem; align-items: flex-start; padding: .8rem 1rem; border-radius: var(--r); border: 1px solid var(--line-2); font-size: .9375rem; animation: rise var(--mid) var(--ease); }
 .alert .icon { flex: none; margin-top: .15rem; }
 .alert.bad { border-color: #f0756b66; color: #f7b0aa; }
-.alert.warn { border-color: #ff6b2466; color: var(--silver); }
+.alert.warn { border-color: #ff7a1a66; color: var(--silver); }
 .alert.warn .icon { color: var(--ember); }
 .alert.ok { border-color: #7cc49a66; color: #bfe3cd; }
 
@@ -110,7 +112,7 @@ svg { display: block; }
 .tag { display: inline-flex; align-items: center; gap: .4rem; padding: .1rem .5rem; min-height: 24px; font-size: .8125rem; font-weight: 500; color: var(--silver); border: 1px solid var(--line-2); border-radius: var(--r); white-space: nowrap; }
 .tag.ok { color: var(--ok); border-color: #7cc49a55; }
 .tag.bad { color: var(--bad); border-color: #f0756b55; }
-.tag.live { color: var(--ember); border-color: #ff6b2466; }
+.tag.live { color: var(--ember); border-color: #ff7a1a66; }
 .tag.mute { color: var(--silver-2); border-color: var(--line); }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
 .dot.pulse { animation: pulse 1.6s ease-in-out infinite; }
@@ -121,7 +123,7 @@ svg { display: block; }
 .option input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .option > span { display: flex; flex-direction: column; gap: .15rem; height: 100%; min-height: 48px; justify-content: center; padding: .75rem 1rem; border: 1px solid var(--line-2); border-radius: var(--r); transition: border-color var(--fast), background var(--fast); }
 .option:hover > span { border-color: var(--silver-2); }
-.option input:checked + span { border-color: var(--ember); background: #ff6b2412; }
+.option input:checked + span { border-color: var(--ember); background: #ff7a1a12; }
 .option input:checked + span strong { color: var(--white); }
 .option input:focus-visible + span { outline: 2px solid var(--ember); outline-offset: 3px; }
 .option small { color: var(--silver-2); font-size: .84rem; line-height: 1.45; }

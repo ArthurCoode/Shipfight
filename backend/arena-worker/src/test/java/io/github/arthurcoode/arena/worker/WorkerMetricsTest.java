@@ -38,7 +38,7 @@ class WorkerMetricsTest {
     private static JobQueue.StoredResult result() {
         return new JobQueue.StoredResult(1, 2, new BigDecimal("50.00"), 5, "1.0.0", "a".repeat(64), "img", "0.1.0",
                 "0".repeat(64), "", List.of(new CaseResult("a", 1, CaseStatus.PASSED, 1, null),
-                new CaseResult("b", 1, CaseStatus.TIMEOUT, 2000, null)));
+                new CaseResult("b", 1, CaseStatus.TIMEOUT, 2000, null)), false);
     }
 
     @Test

@@ -87,6 +87,7 @@ export interface MatchSnapshot {
   ready: boolean
   opponent: OpponentView | null
   language: { id: string; label: string; mainFile: string; extensions: string[] }
+  finishedRound: boolean // você concluiu a rodada atual antes do prazo
 }
 
 export interface OpponentView {
@@ -94,6 +95,7 @@ export interface OpponentView {
   ready: boolean
   score: number // só as rodadas já fechadas
   result: MatchResultCode
+  finishedRound: boolean
 }
 
 export interface DuelInvite {
@@ -138,12 +140,41 @@ export interface Evaluation {
   feedback: FeedbackMessage[]
 }
 
+/** Teste com os casos PÚBLICOS: o detalhe (enviado, esperado, recebido) e o stderr vêm completos. */
+export interface PracticeCase {
+  name: string
+  round: number
+  status: string
+  detail: string | null
+}
+
+export interface Practice {
+  id: number
+  receivedAt: string
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'
+  passed: number | null
+  total: number | null
+  cases: PracticeCase[]
+  stderr: string | null
+  feedback: FeedbackMessage[]
+  commit: string | null
+}
+
+/** Resposta de "Verificar": o repositório existe, é público e tem o arquivo principal na raiz. */
+export interface RepoCheck {
+  repo: string
+  commit: string
+  files: number
+  skipped: number
+}
+
 export interface Submission {
   id: number
   status: 'ACCEPTED' | 'LATE' | 'REJECTED'
   rejectReason: string | null
   receivedAt: string
   evaluation: Evaluation | null
+  commit: string | null // envio por repositório: o commit avaliado
 }
 
 export interface RoundResult {

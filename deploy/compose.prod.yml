@@ -2,10 +2,18 @@
 #   docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d --build
 name: shipfight
 
+# Logs com tamanho limitado: os da API têm IP (registro de segurança) e não podem crescer sem fim.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: arena
       POSTGRES_USER: arena
@@ -25,6 +33,7 @@ services:
       context: ../backend
       dockerfile: arena-api/Dockerfile
     restart: unless-stopped
+    logging: *logging
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -38,6 +47,8 @@ services:
       ARENA_SECURE_COOKIES: "true"
       ARENA_FORWARD_HEADERS: native
       ARENA_ROUND_DURATION_OVERRIDE: ${ARENA_ROUND_DURATION_OVERRIDE:-}
+      # Beta fechado: cadastro só com convite (deploy/admin.sh invite). "false" abre o cadastro.
+      ARENA_INVITE_ONLY: ${ARENA_INVITE_ONLY:-true}
     volumes:
       - type: bind
         source: ${ARENA_KITS_DIR:-../kits}
@@ -60,6 +71,7 @@ services:
       context: ..
       dockerfile: deploy/web.Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       SHIPFIGHT_DOMAIN: ${SHIPFIGHT_DOMAIN:?defina SHIPFIGHT_DOMAIN em deploy/.env}
     ports:

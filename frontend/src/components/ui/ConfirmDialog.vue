@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 
 // <dialog> nativo: foco preso, Esc fecha e o foco volta sozinho para quem abriu.
-const props = defineProps<{ open: boolean; title: string; text: string; confirm: string; busy?: boolean }>()
+const props = defineProps<{ open: boolean; title: string; text: string; confirm: string; busy?: boolean; tone?: 'danger' | 'primary' }>()
 const emit = defineEmits<{ confirm: []; close: [] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
 
@@ -19,7 +19,7 @@ watch(() => props.open, (open) => {
       <p class="muted">{{ text }}</p>
       <div class="actions">
         <button class="btn" type="button" autofocus @click="emit('close')">Voltar</button>
-        <button class="btn danger confirm" type="button" :disabled="busy" @click="emit('confirm')">{{ confirm }}</button>
+        <button class="btn" :class="tone === 'primary' ? 'primary' : 'danger confirm'" type="button" :disabled="busy" @click="emit('confirm')">{{ confirm }}</button>
       </div>
     </div>
   </dialog>
