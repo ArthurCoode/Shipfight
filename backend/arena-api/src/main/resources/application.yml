@@ -43,6 +43,8 @@ management:
 
 arena:
   kits-dir: ${ARENA_KITS_DIR:kits}
+  daily-dir: ${ARENA_DAILY_DIR:}   # desafios diários publicados pelo worker (ADR 0030)
+  zone: ${ARENA_ZONE:America/Sao_Paulo}
   max-submissions-per-round: 10
   # Só para demonstração (ex.: 60s para gravar um GIF). Vazio = duração do kit.yaml.
   round-duration-override: ${ARENA_ROUND_DURATION_OVERRIDE:}

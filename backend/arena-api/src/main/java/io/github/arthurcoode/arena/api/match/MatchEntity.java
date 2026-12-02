@@ -1,5 +1,6 @@
 package io.github.arthurcoode.arena.api.match;
 
+import io.github.arthurcoode.arena.core.kit.Language;
 import io.github.arthurcoode.arena.core.match.MatchState;
 import io.github.arthurcoode.arena.core.match.MatchStatus;
 import jakarta.persistence.Column;
@@ -59,6 +60,10 @@ public class MatchEntity {
     @Column(nullable = false)
     private boolean ranked;
 
+    /** Linguagem desta partida: define starter, zip aceito, sandbox e grupo de rating. */
+    @Column(nullable = false)
+    private String language;
+
     @Column(name = "started_at")
     private Instant startedAt;
 
@@ -79,11 +84,12 @@ public class MatchEntity {
         // JPA
     }
 
-    public MatchEntity(UUID id, long kitVersionId, MatchMode mode, Tier tier, Instant createdAt) {
+    public MatchEntity(UUID id, long kitVersionId, MatchMode mode, Tier tier, Language language, Instant createdAt) {
         this.id = id;
         this.kitVersionId = kitVersionId;
         this.mode = mode;
         this.tier = tier;
+        this.language = language.id();
         this.state = MatchState.CREATED;
         this.createdAt = createdAt;
     }
@@ -93,6 +99,10 @@ public class MatchEntity {
         this.inviteCode = inviteCode;
         this.hostId = hostId;
         this.ranked = ranked;
+    }
+
+    public Language getLanguage() {
+        return Language.of(language);
     }
 
     public String getInviteCode() {

@@ -11,7 +11,9 @@ import io.github.arthurcoode.arena.core.feedback.FeedbackEngine;
 import io.github.arthurcoode.arena.core.feedback.FeedbackMessage;
 import io.github.arthurcoode.arena.api.kit.KitCatalog;
 import io.github.arthurcoode.arena.api.rating.RatingService;
+import io.github.arthurcoode.arena.api.kit.DailyCatalog;
 import io.github.arthurcoode.arena.core.kit.Kit;
+import io.github.arthurcoode.arena.core.kit.Language;
 import io.github.arthurcoode.arena.core.kit.TestKind;
 import io.github.arthurcoode.arena.core.match.MatchEvent;
 import io.github.arthurcoode.arena.core.match.MatchState;
@@ -52,12 +54,14 @@ public class MatchService {
     private final Clock clock;
     private final FeedbackService feedback;
     private final DuelService duels;
+    private final DailyCatalog daily;
     private final RatingService ratings;
 
     public MatchService(MatchRepository matches, MatchPlayerRepository players, MatchRoundRepository rounds,
                         KitCatalog catalog, GhostService ghosts, MatchSnapshots snapshots, MatchScoring scoring,
                         ArenaProperties properties, ApplicationEventPublisher events, JdbcTemplate jdbc, Clock clock,
-                        FeedbackService feedback, DuelService duels, RatingService ratings) {
+                        FeedbackService feedback, DuelService duels, RatingService ratings, DailyCatalog daily) {
+        this.daily = daily;
         this.duels = duels;
         this.ratings = ratings;
         this.feedback = feedback;
@@ -75,14 +79,20 @@ public class MatchService {
     }
 
     @Transactional
-    public UUID create(ArenaUser user, String kitId, Tier tier, MatchMode mode) {
-        KitCatalog.LoadedKit kit = catalog.active(kitId);
+    public UUID create(ArenaUser user, String kitId, Tier tier, MatchMode mode, String languageId) {
+        KitCatalog.LoadedKit kit = daily.playable(kitId);
+        if (kit.kit().tier() != null && !kit.kit().tier().equals(tier.name())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TIER_MISMATCH", "este desafio é da faixa " + kit.kit().tier());
+        }
+        // Sem linguagem no pedido, vale a primeira do kit: clientes antigos continuam funcionando.
+        Language language = kit.kit().languages().stream().filter(l -> languageId == null || l.id().equals(languageId)).findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "LANGUAGE_NOT_AVAILABLE", "este desafio não aceita essa linguagem"));
         if (mode == MatchMode.DUEL) {
             limit(user, 3, "TOO_MANY_OPEN_DUELS", "você já tem 3 salas abertas; cancele uma antes",
                     "SELECT count(*) FROM matches WHERE host_id = ? AND state = 'CREATED'");
         }
         UUID id = UUID.randomUUID();
-        MatchEntity match = new MatchEntity(id, kit.versionId(), mode, tier, clock.instant());
+        MatchEntity match = new MatchEntity(id, kit.versionId(), mode, tier, language, clock.instant());
         if (mode == MatchMode.DUEL) {
             match.openDuel(DuelService.newInviteCode(), user.id(), kit.kit().ranked());
         } else {
@@ -174,7 +184,7 @@ public class MatchService {
     public record MatchResult(UUID id, String kitTitle, Tier tier, BigDecimal finalScore, BigDecimal maxScore,
                               String result, String decidedBy, List<RoundResult> rounds, GhostResult ghost,
                               MatchMode mode, boolean ranked, OpponentResult opponent,
-                              RatingService.RatingChange rating) {
+                              RatingService.RatingChange rating, String language) {
     }
 
     /** Resultado final (seção 14.3): só com a partida FINISHED. Mostra o NOME do caso e o status, nunca o esperado. */
@@ -232,17 +242,17 @@ public class MatchService {
                 String.class, matchId, user.id());
         return new MatchResult(matchId, kit.title(), match.getTier(), MatchScoring.finalScore(outcomes), kit.maxScore(),
                 result, decidedBy, roundResults, ghostResult, match.getMode(), match.isRanked(), opponent,
-                ratings.change(matchId, user.id()).orElse(null));
+                ratings.change(matchId, user.id()).orElse(null), match.getLanguage().label());
     }
 
     public record HistoryItem(UUID id, String kitId, String kitTitle, Tier tier, String state, Instant createdAt,
-                              BigDecimal finalScore, String result, MatchMode mode, String opponent) {
+                              BigDecimal finalScore, String result, MatchMode mode, String opponent, String language) {
     }
 
     @Transactional(readOnly = true)
     public List<HistoryItem> history(ArenaUser user) {
         return jdbc.query("""
-                SELECT m.id, kv.kit_id, k.title, m.tier, m.state, m.created_at, p.final_score, p.result, m.mode,
+                SELECT m.id, kv.kit_id, k.title, m.tier, m.state, m.created_at, p.final_score, p.result, m.mode, m.language,
                        (SELECT u.display_name FROM match_players o JOIN users u ON u.id = o.user_id
                         WHERE o.match_id = m.id AND o.user_id <> p.user_id) AS opponent
                 FROM matches m
@@ -255,7 +265,7 @@ public class MatchService {
                 """, (rs, n) -> new HistoryItem(rs.getObject("id", UUID.class), rs.getString("kit_id"),
                 rs.getString("title"), Tier.valueOf(rs.getString("tier")), rs.getString("state"),
                 rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("final_score"), rs.getString("result"),
-                MatchMode.valueOf(rs.getString("mode")), rs.getString("opponent")),
+                MatchMode.valueOf(rs.getString("mode")), rs.getString("opponent"), Language.of(rs.getString("language")).label()),
                 user.id());
     }
 

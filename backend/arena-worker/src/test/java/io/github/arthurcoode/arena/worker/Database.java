@@ -44,7 +44,7 @@ final class Database {
     }
 
     static WorkerProperties properties(int concurrency, Duration staleAfter, Duration recoveryInterval) {
-        return new WorkerProperties("test", concurrency, Duration.ofMillis(50), staleAfter, recoveryInterval, 3, null);
+        return new WorkerProperties("test", concurrency, Duration.ofMillis(50), staleAfter, recoveryInterval, 3, null, null, null, null);
     }
 
     /** Partida mínima com uma versão de kit; devolve o id da partida. */

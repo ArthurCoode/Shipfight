@@ -4,6 +4,8 @@ import io.github.arthurcoode.arena.core.evaluation.SubmissionEvaluator;
 import io.github.arthurcoode.arena.core.evaluation.SubmissionEvaluator.RoundEvaluation;
 import io.github.arthurcoode.arena.core.kit.Kit;
 import io.github.arthurcoode.arena.core.kit.KitLoader;
+import io.github.arthurcoode.arena.core.kit.Language;
+import io.github.arthurcoode.arena.daily.SandboxProver;
 import io.github.arthurcoode.arena.core.submission.SubmissionExtractor;
 import io.github.arthurcoode.arena.core.submission.SubmissionRejectedException;
 import io.github.arthurcoode.arena.sandbox.DockerClient;
@@ -37,13 +39,15 @@ public class SandboxJobExecutor implements JobExecutor {
     private final SandboxRuntime runtime;
     private final String workerId;
     private final Path workspaceBase;
+    private final Path dailyDir;
     private final Map<String, Kit> kits = new ConcurrentHashMap<>();
     private final Map<String, String> imageRefs = new ConcurrentHashMap<>();
     private final SubmissionEvaluator evaluator = new SubmissionEvaluator();
     private final SubmissionExtractor extractor = new SubmissionExtractor();
 
     public SandboxJobExecutor(DockerClient docker, Map<String, String> environment, String workerId,
-                              Path kitsDir, Path workspaceBase) {
+                              Path kitsDir, Path dailyDir, Path workspaceBase) {
+        this.dailyDir = dailyDir;
         this.docker = docker;
         this.workerId = workerId;
         this.workspaceBase = workspaceBase;
@@ -61,7 +65,7 @@ public class SandboxJobExecutor implements JobExecutor {
 
     @Override
     public JobQueue.StoredResult execute(JobQueue.JobInput input) throws Exception {
-        Kit kit = kits.get(input.kitId());
+        Kit kit = kit(input.kitId());
         if (kit == null || !kit.version().equals(input.kitVersion())) {
             throw new PermanentFailure("kit " + input.kitId() + " " + input.kitVersion() + " não está disponível neste worker");
         }
@@ -71,18 +75,22 @@ public class SandboxJobExecutor implements JobExecutor {
                     + " no worker diferem dos registrados no banco");
         }
 
+        Language language = Language.of(input.language());
+        if (!kit.languages().contains(language)) {
+            throw new PermanentFailure("o kit " + kit.id() + " não aceita " + language.label());
+        }
         long started = System.nanoTime();
         String jobId = "job-" + input.jobId();
         try (JobWorkspace workspace = JobWorkspace.create(workspaceBase, jobId)) {
             SubmissionExtractor.Extracted extracted;
             try {
-                extracted = extractor.extract(input.content(), kit.limits(), workspace.directory());
+                extracted = extractor.extract(input.content(), kit.limits(), language, workspace.directory());
             } catch (SubmissionRejectedException e) {
                 throw new PermanentFailure("zip inválido (a API deveria ter recusado): " + e.getMessage());
             }
             workspace.seal();
-            String image = kit.runtimeImage();
-            DockerSandboxLauncher launcher = new DockerSandboxLauncher(docker, runtime, image, kit.entrypoint(),
+            String image = kit.image(language);
+            DockerSandboxLauncher launcher = new DockerSandboxLauncher(docker, runtime, image, kit.command(language),
                     kit.limits(), extracted.directory(), jobId, workerId, log::warn);
             RoundEvaluation evaluation = evaluator.evaluate(kit, input.round(), launcher);
             return new JobQueue.StoredResult(
@@ -99,6 +107,26 @@ public class SandboxJobExecutor implements JobExecutor {
             DockerClient.Result result = docker.run("image", "inspect", "--format", "{{.Id}}", name);
             return result.ok() ? name + "@" + result.stdout().strip() : name;
         });
+    }
+
+    /** Os desafios diários são publicados com o worker no ar: carrega na primeira vez que precisar. */
+    private Kit kit(String id) {
+        Kit known = kits.get(id);
+        if (known != null || dailyDir == null || !Files.isDirectory(dailyDir) || !id.matches("d\\d{8}-[a-z]+-\\d+")) {
+            return known;
+        }
+        Path dir = dailyDir.resolve(id.substring(1, 5) + "-" + id.substring(5, 7) + "-" + id.substring(7, 9)).resolve(id);
+        if (!Files.isRegularFile(dir.resolve("kit.yaml"))) {
+            return null;
+        }
+        Kit loaded = KitLoader.load(dir);
+        kits.put(id, loaded);
+        return loaded;
+    }
+
+    /** O mesmo sandbox das submissões, para o bot provar os desafios antes de publicar. */
+    public SandboxProver prover() {
+        return new SandboxProver(docker, runtime, workspaceBase, workerId);
     }
 
     private void loadKits(Path kitsDir) {

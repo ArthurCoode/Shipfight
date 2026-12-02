@@ -74,6 +74,16 @@ public class KitCatalog implements InitializingBean {
         log.info("Kits carregados: {}", byId.keySet());
     }
 
+    /** Registra um kit com a API no ar (desafio diário). */
+    public LoadedKit add(Kit kit) {
+        register(kit);
+        return byId.get(kit.id());
+    }
+
+    public Optional<LoadedKit> find(String kitId) {
+        return Optional.ofNullable(byId.get(kitId));
+    }
+
     private void register(Kit kit) {
         String hash = kit.hiddenTestsHash();
         jdbc.update("INSERT INTO kits (id, title) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title",
