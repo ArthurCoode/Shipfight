@@ -40,7 +40,7 @@ button { width: 100%; display: grid; justify-items: center; gap: .3rem; padding:
 button .icon { color: var(--ember); margin-bottom: .25rem; }
 strong { color: var(--white); font-weight: 600; }
 button span { font-size: .875rem; color: var(--silver-2); }
-button:hover:not(:disabled), .dragging button { border-color: var(--ember); border-style: solid; background: #ff6b240d; }
+button:hover:not(:disabled), .dragging button { border-color: var(--ember); border-style: solid; background: #ff7a1a0d; }
 button:disabled { cursor: not-allowed; }
 button:disabled:not(.busy *) strong, button:disabled:not(.busy *) .icon { color: var(--silver-2); }
 </style>

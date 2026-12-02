@@ -381,7 +381,7 @@ const finishQuestion = computed(() => ({
 .mode-opt span { display: grid; gap: .1rem; padding: .6rem .8rem; border: 1px solid var(--line-2); border-radius: var(--r); transition: border-color var(--fast), background var(--fast); }
 .mode-opt small { font-size: .78rem; color: var(--silver-2); }
 .mode-opt:hover span { border-color: var(--silver-2); }
-.mode-opt input:checked + span { border-color: var(--ember); background: #ff6b2412; }
+.mode-opt input:checked + span { border-color: var(--ember); background: #ff7a1a12; }
 .mode-opt input:focus-visible + span { outline: 2px solid var(--ember); outline-offset: 3px; }
 .files { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 .files a { padding-block: .3rem; }

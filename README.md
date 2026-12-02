@@ -1,4 +1,9 @@
-# Shipfight
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="frontend/public/brand/horizontal-escuro.png" />
+    <img src="frontend/public/brand/horizontal-claro.png" alt="Shipfight" width="320" />
+  </picture>
+</h1>
 
 Plataforma de duelos curtos de programação. O jogador evolui um projeto em 3 rodadas cronometradas e cada submissão é avaliada por **testes ocultos** dentro de um sandbox isolado. O placar é **determinístico**: a mesma submissão sempre gera a mesma pontuação, e nenhuma IA decide o vencedor.
 

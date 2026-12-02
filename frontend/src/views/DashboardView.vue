@@ -119,7 +119,7 @@ const minutes = (rounds: { durationSeconds: number }[]) => Math.round(rounds.red
 
 <style scoped>
 .open { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
-.live-item { display: grid; justify-items: start; gap: .35rem; padding: 1.1rem 1.25rem; background: var(--deep); border: 1px solid #ff6b2459; border-radius: var(--r-lg); transition: border-color var(--fast), transform var(--fast) var(--ease); }
+.live-item { display: grid; justify-items: start; gap: .35rem; padding: 1.1rem 1.25rem; background: var(--deep); border: 1px solid #ff7a1a59; border-radius: var(--r-lg); transition: border-color var(--fast), transform var(--fast) var(--ease); }
 .live-item:hover { border-color: var(--ember); transform: translateY(-2px); }
 .live-item strong { color: var(--white); margin-top: .3rem; }
 .enter { display: inline-flex; gap: .4rem; align-items: center; margin-top: .5rem; color: var(--ember); font-weight: 600; font-size: .9375rem; }

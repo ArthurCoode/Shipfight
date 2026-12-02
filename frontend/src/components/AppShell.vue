@@ -95,7 +95,8 @@ main { width: 100%; max-width: calc(var(--wrap) + 2 * var(--gutter)); padding: c
 @media (max-width: 1100px) and (min-width: 721px) {
   .shell { grid-template-columns: 76px minmax(0, 1fr); }
   .side { padding-inline: .75rem; align-items: center; }
-  .logo :deep(.brand > span), .name, .report span { display: none; }
+  .logo :deep(.full), .name, .report span { display: none; }
+  .logo :deep(.mark) { display: block; }
   .report { padding: 0; width: 52px; justify-content: center; }
   .logo { padding: 0; }
   .item { width: 52px; justify-content: center; padding: 0; }

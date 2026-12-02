@@ -52,7 +52,7 @@ const code: { t: ' ' | '+'; s: string }[] = [
 .file { display: block; padding: 0 1.5rem .5rem; font-size: .8125rem; color: var(--silver-2); }
 .code code { display: block; padding: 0 1.5rem; white-space: pre; color: var(--silver); }
 .code em { display: inline-block; width: 2.25rem; font-style: normal; color: #92969f99; }
-.code .add { background: #ff6b241f; color: #ffc2a3; box-shadow: inset 3px 0 0 var(--ember); }
+.code .add { background: #ff7a1a1f; color: #ffc2a3; box-shadow: inset 3px 0 0 var(--ember); }
 .judge { padding: 1.1rem 1.5rem; border-left: 1px solid var(--line); }
 .head { display: flex; justify-content: space-between; margin-bottom: .6rem; font-size: .9rem; color: var(--white); } .head .num { color: var(--ok); }
 li { display: flex; align-items: center; gap: .6rem; padding: .42rem 0; font-size: .8125rem; border-top: 1px solid var(--line); color: var(--ok); animation: pass .35s calc(.7s + var(--i) * .22s) var(--ease) backwards; }
