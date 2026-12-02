@@ -10,3 +10,5 @@ node_modules/
 *.dump
 # Kits competitivos são secretos e vivem em outro repositório (ADR 0027).
 /arena-kits/
+# Desafios diários gerados: contêm testes ocultos e referências (ADR 0030).
+/daily/

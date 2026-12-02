@@ -14,11 +14,14 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d --build
 
 # 3. Worker
 docker build -t arena-sandbox-python:3.12 sandbox/python
+docker build -t arena-sandbox-node:24 sandbox/node
+docker build -t arena-sandbox-java:25 sandbox/java
+docker build -t arena-sandbox-php:8.4 sandbox/php
 (cd backend && ./mvnw -DskipTests package -pl arena-worker -am)
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin arena-worker
 sudo install -D -m 644 backend/arena-worker/target/arena-worker.jar /opt/shipfight/arena-worker.jar
 sudo install -d -m 700 /etc/shipfight
-sudo install -m 600 /dev/null /etc/shipfight/worker.env         # ARENA_DB_PASSWORD, ARENA_KITS_DIR
+sudo install -m 600 /dev/null /etc/shipfight/worker.env         # ARENA_DB_PASSWORD, ARENA_KITS_DIR, ARENA_DAILY_SECRET
 sudo cp deploy/shipfight-worker.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now shipfight-worker
 

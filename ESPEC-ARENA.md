@@ -209,6 +209,7 @@ arena/
 │   ├── arena-core/             # domínio puro: pontuação, kit, protocolo, harness
 │   │                           # SEM Spring, SEM banco → fácil de testar
 │   ├── arena-sandbox/          # runner Docker + gVisor e testes de ataque (Etapa 2)
+│   ├── arena-daily/            # modelos, gerador de testes por mutação e bot diário (ADR 0030)
 │   ├── arena-cli/              # CLI de avaliação (Etapa 1; sandbox por padrão desde a Etapa 2)
 │   ├── arena-schema/           # migrações Flyway (compartilhadas por API e worker; ADR 0024)
 │   ├── arena-api/              # Spring Boot: REST, SSE, auth, partidas
@@ -995,6 +996,7 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 | 0027 | Código aberto (Apache-2.0); kits de treino públicos e kits competitivos em repositório privado | Os testes do `api-tarefas` já são públicos |
 | 0028 | Duelo por convite, snapshot e SSE por jogador, W.O., Glicko-2 só em kit competitivo | Nenhum jogador vê a rodada do outro; rating aplicado uma vez |
 | 0029 | Endurecimento, nome Shipfight, `--ipc=none`, `--log-driver=none` e `--pull=never` no sandbox | Revisão de segurança da Etapa 7 |
+| 0030 | Desafios diários gerados por bot, testes por mutação, cinco linguagens | Variedade sem revisão manual e sem afrouxar o sandbox |
 
 ### Decisões em aberto
 
@@ -1011,7 +1013,7 @@ Cada decisão importante vira um arquivo em `docs/decisions/NNNN-titulo.md` com:
 - Partidas com mais de 2 participantes.
 - Matchmaking automático e ranking global público.
 - Prêmios, apostas, monetização.
-- Mais de uma linguagem de desafio.
+- ~~Mais de uma linguagem de desafio.~~ Revogado pela ADR 0030 (Python, JavaScript, TypeScript, Java e PHP).
 - IA avaliando ou decidindo o vencedor.
 - Instalação de dependências pelo jogador (`requirements.txt`, Dockerfile próprio).
 - Aplicativo móvel, chat, perfis sociais, temporadas, ligas, torneios.
