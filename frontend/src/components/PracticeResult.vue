@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Practice } from '../api/types'
 import { caseLabel } from '../lib/labels'
+import { shortCommit } from '../lib/repo'
 import FeedbackList from './FeedbackList.vue'
 import AppIcon from './ui/AppIcon.vue'
 
@@ -14,6 +15,7 @@ const waiting = computed(() => props.practice.status === 'QUEUED' || props.pract
 
 <template>
   <div class="practice" aria-live="polite">
+    <p v-if="practice.commit" class="muted small">Commit <code :title="practice.commit">{{ shortCommit(practice.commit) }}</code></p>
     <p v-if="waiting" class="state"><AppIcon name="spinner" class="spin" /> {{ practice.status === 'QUEUED' ? 'Na fila. Envios que valem ponto passam na frente.' : 'Rodando os testes públicos…' }}</p>
     <p v-else-if="practice.status === 'CANCELLED'" class="state muted">Substituído por um teste mais novo.</p>
     <p v-else-if="practice.status === 'FAILED'" class="alert bad"><AppIcon name="alert" /> O teste não pôde ser executado. Tente de novo.</p>

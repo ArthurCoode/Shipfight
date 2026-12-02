@@ -45,7 +45,7 @@ O roteiro anterior, com `tools/arena_local.py` e arquivos mandados à mão, foi 
 | Tempo | O quê | Você observa |
 |---|---|---|
 | 0:00 | Boas-vindas. Diga só: "entre no link, use o convite e jogue um desafio do dia". **Não explique a tela.** | Onde cada pessoa trava sozinha |
-| 0:05 | Cadastro, escolha de faixa e linguagem, download do starter | Entendem o que é o starter? |
+| 0:05 | Cadastro, escolha de faixa e linguagem, starter e repositório | Conseguem criar o repositório e verificar o link sozinhos? Quem prefere o .zip? |
 | 0:10 | **Rodada 1.** Leem o enunciado e implementam | Usam "Testar" antes de "Enviar"? Entendem o diagnóstico? |
 | 0:30 | Rodadas 2 e 3, com "Concluir rodada" quando terminarem | Percebem que a rodada nova continua sobre o mesmo código? |
 | 1:00 | Resultado e as perguntas abaixo | |
@@ -59,10 +59,11 @@ Durante a sessão, `sh deploy/admin.sh reports` (com o mesmo `SHIPFIGHT_PSQL`) m
 1. Em que momento você não soube o que fazer?
 2. Algum enunciado foi ambíguo? Qual regra?
 3. "Testar" mostrou o suficiente para achar o erro?
-4. A dificuldade bateu com a faixa que você escolheu?
-5. O tempo das rodadas foi curto, bom ou longo?
-6. De 1 a 5, o resultado pareceu justo? Por quê?
-7. Voltaria amanhã? O que faria você voltar?
+4. Enviar pelo repositório foi mais fácil que pelo .zip?
+5. A dificuldade bateu com a faixa que você escolheu?
+6. O tempo das rodadas foi curto, bom ou longo?
+7. De 1 a 5, o resultado pareceu justo? Por quê?
+8. Voltaria amanhã? O que faria você voltar?
 
 ## Registro
 

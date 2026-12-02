@@ -157,6 +157,15 @@ export interface Practice {
   cases: PracticeCase[]
   stderr: string | null
   feedback: FeedbackMessage[]
+  commit: string | null
+}
+
+/** Resposta de "Verificar": o repositório existe, é público e tem o arquivo principal na raiz. */
+export interface RepoCheck {
+  repo: string
+  commit: string
+  files: number
+  skipped: number
 }
 
 export interface Submission {
@@ -165,6 +174,7 @@ export interface Submission {
   rejectReason: string | null
   receivedAt: string
   evaluation: Evaluation | null
+  commit: string | null // envio por repositório: o commit avaliado
 }
 
 export interface RoundResult {

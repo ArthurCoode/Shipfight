@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Practice } from '../api/types'
 import PracticeResult from './PracticeResult.vue'
 
-const base: Practice = { id: 1, receivedAt: '2026-12-01T12:00:00Z', status: 'DONE', passed: 1, total: 2, cases: [], stderr: null, feedback: [] }
+const base: Practice = { id: 1, receivedAt: '2026-12-01T12:00:00Z', status: 'DONE', passed: 1, total: 2, cases: [], stderr: null, feedback: [], commit: null }
 
 describe('PracticeResult', () => {
   it('mostra o esperado do caso público que falhou e o stderr', () => {

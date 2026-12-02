@@ -51,6 +51,9 @@ class RouteAuthorizationTest extends ApiTestSupport {
             Map.entry("DELETE /api/me", Access.LOGGED_IN),
             Map.entry("POST /api/reports", Access.LOGGED_IN),
             Map.entry("POST /api/matches/{id}/rounds/{round}/finish", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/repo-check", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/rounds/{round}/submissions/repo", Access.PLAYER),
+            Map.entry("POST /api/matches/{matchId}/rounds/{round}/practice/repo", Access.PLAYER),
             Map.entry("GET /api/matches/{matchId}/rounds/{round}/practice", Access.PLAYER),
             Map.entry("POST /api/matches/{matchId}/rounds/{round}/practice", Access.PLAYER),
             Map.entry("GET /api/kits", Access.PUBLIC),
@@ -97,7 +100,9 @@ class RouteAuthorizationTest extends ApiTestSupport {
             return multipart(path).file(new MockMultipartFile("file", "s.zip", "application/zip", new byte[] {1}));
         }
         MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.request(HttpMethod.valueOf(parts[0]), path);
-        return parts[0].equals("POST") ? builder.contentType(MediaType.APPLICATION_JSON).content("{}") : builder;
+        // Repositório: um link inválido, para o dono receber 422 sem o teste sair para a internet.
+        String body = route.endsWith("/repo") || route.endsWith("/repo-check") ? "{\"url\":\"x\"}" : "{}";
+        return parts[0].equals("POST") ? builder.contentType(MediaType.APPLICATION_JSON).content(body) : builder;
     }
 
     private int status(MockHttpServletRequestBuilder request) throws Exception {

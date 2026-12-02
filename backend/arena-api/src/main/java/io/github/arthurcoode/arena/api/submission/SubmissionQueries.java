@@ -39,15 +39,16 @@ public class SubmissionQueries {
                                  List<FeedbackMessage> feedback) {
     }
 
+    /** @param commit o commit avaliado, quando o envio veio de um repositório; null no .zip */
     public record SubmissionView(long id, String status, String rejectReason, Instant receivedAt,
-                                 EvaluationView evaluation) {
+                                 EvaluationView evaluation, String commit) {
     }
 
     public List<SubmissionView> forRound(UUID matchId, long userId, int round, FeedbackService.Explainer explainer) {
         Map<Long, Long> resultBySubmission = new LinkedHashMap<>();
         Map<Long, Object[]> rows = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT s.id, s.status, s.reject_reason, s.received_at,
+                SELECT s.id, s.status, s.reject_reason, s.received_at, s.source_commit,
                        j.status AS job_status, r.id AS result_id, r.passed, r.total, r.score
                 FROM submissions s
                 LEFT JOIN evaluation_jobs j ON j.submission_id = s.id
@@ -62,7 +63,7 @@ public class SubmissionQueries {
             }
             rows.put(id, new Object[] {rs.getString("status"), rs.getString("reject_reason"),
                     rs.getTimestamp("received_at"), rs.getString("job_status"),
-                    rs.getObject("passed"), rs.getObject("total"), rs.getBigDecimal("score")});
+                    rs.getObject("passed"), rs.getObject("total"), rs.getBigDecimal("score"), rs.getString("source_commit")});
         }, matchId, userId, round);
 
         Map<Long, List<CaseView>> casesByResult = cases(resultBySubmission.values());
@@ -76,7 +77,7 @@ public class SubmissionQueries {
                     "PENDING".equals(jobStatus) ? "QUEUED" : jobStatus,
                     (Integer) row[4], (Integer) row[5], (BigDecimal) row[6], cases, feedback);
             views.add(new SubmissionView(id, (String) row[0], (String) row[1],
-                    ((Timestamp) row[2]).toInstant(), evaluation));
+                    ((Timestamp) row[2]).toInstant(), evaluation, (String) row[7]));
         });
         return views;
     }
@@ -86,14 +87,14 @@ public class SubmissionQueries {
     }
 
     public record PracticeView(long id, Instant receivedAt, String status, Integer passed, Integer total,
-                               List<PracticeCase> cases, String stderr, List<FeedbackMessage> feedback) {
+                               List<PracticeCase> cases, String stderr, List<FeedbackMessage> feedback, String commit) {
     }
 
     /** Os testes de prática da rodada, do mais novo ao mais antigo. Só aqui o stderr sai do banco (ADR 0023). */
     public List<PracticeView> practice(UUID matchId, long userId, int round,
                                        java.util.function.BiFunction<List<CaseOutcome>, String, List<FeedbackMessage>> explain) {
         return jdbc.query("""
-                SELECT s.id, s.received_at, j.status AS job_status, r.id AS result_id, r.passed, r.total, r.stderr_excerpt
+                SELECT s.id, s.received_at, s.source_commit, j.status AS job_status, r.id AS result_id, r.passed, r.total, r.stderr_excerpt
                 FROM submissions s
                 JOIN evaluation_jobs j ON j.submission_id = s.id
                 LEFT JOIN evaluation_results r ON r.job_id = j.id
@@ -110,7 +111,8 @@ public class SubmissionQueries {
             return new PracticeView(rs.getLong("id"), rs.getTimestamp("received_at").toInstant(),
                     "PENDING".equals(status) ? "QUEUED" : status, (Integer) rs.getObject("passed"), (Integer) rs.getObject("total"),
                     cases, tail, cases.isEmpty() ? List.of() : explain.apply(cases.stream()
-                            .map(c -> new CaseOutcome(c.name(), c.round(), CaseStatus.valueOf(c.status()))).toList(), stderr));
+                            .map(c -> new CaseOutcome(c.name(), c.round(), CaseStatus.valueOf(c.status()))).toList(), stderr),
+                    rs.getString("source_commit"));
         }, matchId, userId, round);
     }
 
