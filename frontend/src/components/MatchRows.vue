@@ -11,7 +11,7 @@ defineProps<{ items: HistoryItem[] }>()
     <thead><tr><th>Desafio</th><th>Adversário</th><th>Quando</th><th>Resultado</th><th>Pontos</th><th class="end"><span class="sr-only">Ação</span></th></tr></thead>
     <tbody>
       <tr v-for="item in items" :key="item.id" class="hit">
-        <td data-label="Desafio"><span><strong>{{ item.kitTitle }}</strong><small class="muted">{{ tierLabel[item.tier] }}</small></span></td>
+        <td data-label="Desafio"><span><strong>{{ item.kitTitle }}</strong><small class="muted">{{ item.language }} · {{ tierLabel[item.tier] }}</small></span></td>
         <td data-label="Adversário">{{ item.mode === 'DUEL' ? (item.opponent ?? '—') : 'Fantasma' }}</td>
         <td data-label="Quando" class="muted when">{{ when(item.createdAt) }}</td>
         <td data-label="Resultado"><span class="tag" :class="outcome(item).tone">{{ outcome(item).text }}</span></td>

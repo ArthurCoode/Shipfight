@@ -6,7 +6,7 @@ import { isActive, scoreSeries, summarize } from './stats'
 
 let clock = 0
 const item = (over: Partial<HistoryItem>): HistoryItem => ({
-  id: String(++clock), kitId: 'k', kitTitle: 'K', tier: 'JUNIOR', state: 'FINISHED', mode: 'SOLO_GHOST', opponent: null,
+  id: String(++clock), kitId: 'k', kitTitle: 'K', tier: 'JUNIOR', state: 'FINISHED', mode: 'SOLO_GHOST', opponent: null, language: 'Python',
   createdAt: new Date(clock * 1000).toISOString(), finalScore: 100, result: 'WIN', ...over,
 })
 
@@ -44,7 +44,7 @@ describe('summarize', () => {
 describe('textos', () => {
   it('traduz códigos da API e esconde detalhe de erro 500', () => {
     expect(explain(new ApiError(409, 'DUEL_FULL', 'x'))).toBe('Este duelo já tem dois jogadores.')
-    expect(explain(new ApiError(422, 'SUBMISSION_REJECTED', 'MISSING_MAIN: detalhe'))).toBe('Envio recusado: falta o main.py na raiz.')
+    expect(explain(new ApiError(422, 'SUBMISSION_REJECTED', 'MISSING_MAIN: detalhe'))).toBe('Envio recusado: falta o arquivo principal na raiz.')
     expect(explain(new ApiError(500, 'HTTP_500', 'NullPointer'))).not.toContain('NullPointer')
     expect(explain(new TypeError('rede'))).toContain('servidor')
   })

@@ -4,7 +4,7 @@ import RatingBand from '../components/RatingBand.vue'
 import HeroArena from '../components/landing/HeroArena.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import BrandMark from '../components/ui/BrandMark.vue'
-import { languageLabel } from '../lib/labels'
+import { starterUrl, tierLabel } from '../lib/labels'
 import { useArenaStore } from '../stores/arena'
 import { useAuthStore } from '../stores/auth'
 
@@ -63,6 +63,12 @@ const feedback = [
   { icon: 'bulb', title: 'Dica', text: 'Espaço em branco não é só o caractere de espaço: tabs e quebras de linha também contam.' },
   { icon: 'clock', title: 'Tempo', text: 'O caso excedeu 2000 ms. Verifique laços sem condição de saída.' },
 ] as const
+const todays = computed(() => (arena.kits ?? []).filter((kit) => kit.day))
+// Um de cada faixa, para caber na tela; sem diários, os permanentes.
+const sample = computed(() => todays.value.length
+  ? (['JUNIOR', 'PLENO', 'SENIOR'] as const).flatMap((tier) => todays.value.filter((kit) => kit.tier === tier).slice(0, 1))
+  : (arena.kits ?? []))
+const languages = computed(() => [...new Set((arena.kits ?? []).flatMap((kit) => kit.languages.map((l) => l.label)))])
 const minutes = (list: { durationSeconds: number }[]) => Math.round(list.reduce((sum, r) => sum + r.durationSeconds, 0) / 60)
 </script>
 
@@ -117,14 +123,15 @@ const minutes = (list: { durationSeconds: number }[]) => Math.round(list.reduce(
 
       <section id="desafios" class="sec deep">
         <div class="wrap split">
-          <div class="lead"><h2>Desafios que parecem trabalho de verdade</h2>
-            <p>Nada de quebra-cabeça. São regras de negócio, contratos de entrada e saída e casos de borda que um bom time pegaria na revisão. Você usa o seu editor e as suas ferramentas.</p>
+          <div class="lead"><h2>Desafios novos todos os dias</h2>
+            <p>Nada de quebra-cabeça. São regras de negócio, contratos de entrada e saída e casos de borda que um bom time pegaria na revisão. Você usa o seu editor{{ languages.length > 1 ? ` e escolhe entre ${languages.slice(0, -1).join(', ')} e ${languages.at(-1)}` : ' e as suas ferramentas' }}.</p>
             <p v-if="arena.errors.kits" class="muted">A lista de desafios não carregou agora. <button class="link plain" type="button" @click="arena.load('kits', true)">Tentar de novo</button></p>
             <div v-else-if="!arena.kits" class="skeleton" style="height: 64px" />
             <ul v-else class="kits">
-              <li v-for="kit in arena.kits" :key="kit.id"><div><b>{{ kit.title }}</b><span class="muted small">{{ languageLabel(kit.language) }} · {{ kit.rounds.length }} rodadas · {{ minutes(kit.rounds) }} min · {{ kit.ranked ? 'competitivo' : 'treino' }}</span></div>
-                <a class="btn sm" :href="`/api/kits/${kit.id}/starter.zip`" download><AppIcon name="download" :size="16" /> Starter</a></li>
+              <li v-for="kit in sample" :key="kit.id"><div><b>{{ kit.title }}</b><span class="muted small">{{ kit.tier ? `${tierLabel[kit.tier]} · ` : '' }}{{ kit.rounds.length }} rodadas · {{ minutes(kit.rounds) }} min</span></div>
+                <a class="btn sm" :href="starterUrl(kit.id, kit.languages[0].id)" download><AppIcon name="download" :size="16" /> Starter</a></li>
             </ul>
+            <p v-if="todays.length > sample.length" class="muted small">Hoje são {{ todays.length }} desafios, em três faixas.</p>
           </div>
           <div class="term" role="img" aria-label="Protocolo do desafio: um comando JSON por linha e uma resposta JSON por linha.">
             <div class="bar" aria-hidden="true"><span>python main.py</span></div>

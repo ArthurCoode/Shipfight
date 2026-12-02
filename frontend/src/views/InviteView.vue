@@ -7,7 +7,7 @@ import VersusTrack from '../components/VersusTrack.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import ErrorState from '../components/ui/ErrorState.vue'
-import { explain, tierLabel } from '../lib/labels'
+import { explain, starterUrl, tierLabel } from '../lib/labels'
 import { useArenaStore } from '../stores/arena'
 import { useAuthStore } from '../stores/auth'
 
@@ -67,13 +67,13 @@ async function join() {
       <h1>{{ invite.hostName }} desafiou você</h1>
       <dl>
         <div><dt>Desafio</dt><dd>{{ invite.kitTitle }}</dd></div>
-        <div><dt>Faixa</dt><dd>{{ tierLabel[invite.tier] }}</dd></div>
+        <div><dt>Linguagem e faixa</dt><dd>{{ invite.languageLabel }}, {{ tierLabel[invite.tier] }}</dd></div>
         <div><dt>Rating</dt><dd>{{ invite.ranked ? 'Vale rating' : 'Treino, não altera' }}</dd></div>
       </dl>
       <p v-if="error" class="alert bad" role="alert"><AppIcon name="alert" /> {{ error }}</p>
       <div class="actions">
         <button class="btn primary lg" type="button" :disabled="joining" @click="join">{{ joining ? 'Entrando…' : 'Aceitar o duelo' }}</button>
-        <a class="btn lg" :href="`/api/kits/${invite.kitId}/starter.zip`" download><AppIcon name="download" /> Baixar starter</a>
+        <a class="btn lg" :href="starterUrl(invite.kitId, invite.language)" download><AppIcon name="download" /> Baixar starter</a>
       </div>
     </section>
   </div>

@@ -53,7 +53,7 @@ const change = computed(() => (result.value?.rating ? Math.round(result.value.ra
     <template v-else>
       <header class="top" :class="result.result ?? ''">
         <div>
-          <p class="muted">{{ result.kitTitle }} · {{ tierLabel[result.tier] }}</p>
+          <p class="muted">{{ result.kitTitle }} · {{ result.language }} · {{ tierLabel[result.tier] }}</p>
           <h1>{{ headline }}</h1>
           <p v-if="result.decidedBy" class="muted">{{ decidedBy[result.decidedBy] }}</p>
           <p v-if="result.rating" class="delta">Rating <span class="num">{{ Math.round(result.rating.before) }} → {{ Math.round(result.rating.after) }}</span> <span class="tag num" :class="change >= 0 ? 'ok' : 'bad'">{{ change >= 0 ? '+' : '' }}{{ change }}</span></p>

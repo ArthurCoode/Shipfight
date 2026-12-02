@@ -24,6 +24,16 @@ export interface Kit {
   language: string
   ranked: boolean
   rounds: KitRound[]
+  summary: string
+  tier: Tier | null // null = aceita qualquer faixa
+  day: string | null // null = permanente
+  languages: { id: string; label: string; mainFile: string }[]
+}
+
+export interface DailyInfo {
+  day: string | null
+  renewsAt: string
+  serverTime: string
 }
 
 export interface RoundView {
@@ -76,6 +86,7 @@ export interface MatchSnapshot {
   inviteCode: string | null // só antes do início
   ready: boolean
   opponent: OpponentView | null
+  language: { id: string; label: string; mainFile: string; extensions: string[] }
 }
 
 export interface OpponentView {
@@ -92,6 +103,8 @@ export interface DuelInvite {
   tier: Tier
   ranked: boolean
   hostName: string
+  language: string
+  languageLabel: string
   joined: boolean
 }
 
@@ -168,6 +181,7 @@ export interface MatchResult {
     rounds: { round: number; passed: number; total: number; points: number; submissionSeconds: number | null }[]
   } | null
   rating: { before: number; after: number } | null
+  language: string
 }
 
 export interface HistoryItem {
@@ -181,4 +195,5 @@ export interface HistoryItem {
   result: MatchResultCode
   mode: MatchMode
   opponent: string | null
+  language: string
 }

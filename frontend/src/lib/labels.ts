@@ -4,7 +4,11 @@ import type { HistoryItem, Tier } from '../api/types'
 /** Textos de tela para os códigos da API. Nenhuma regra mora aqui. */
 export const tierLabel: Record<Tier, string> = { JUNIOR: 'Júnior', PLENO: 'Pleno', SENIOR: 'Sênior' }
 
-export const languageLabel = (language: string) => language.charAt(0).toUpperCase() + language.slice(1)
+const languages: Record<string, string> = { python: 'Python', javascript: 'JavaScript', typescript: 'TypeScript', java: 'Java', php: 'PHP' }
+export const languageLabel = (language: string) => languages[language] ?? language
+
+export const starterUrl = (kitId: string, language: string) =>
+  `/api/kits/${encodeURIComponent(kitId)}/starter.zip?language=${encodeURIComponent(language)}`
 
 export const caseLabel: Record<string, string> = {
   PASSED: 'Passou', FAILED: 'Resposta diferente', TIMEOUT: 'Tempo esgotado', CRASHED: 'Programa caiu',
@@ -12,7 +16,7 @@ export const caseLabel: Record<string, string> = {
 }
 
 export const rejectLabel: Record<string, string> = {
-  INVALID_ZIP: 'o arquivo não é um zip', MISSING_MAIN: 'falta o main.py na raiz', EMPTY: 'o zip está vazio',
+  INVALID_ZIP: 'o arquivo não é um zip', MISSING_MAIN: 'falta o arquivo principal na raiz', EMPTY: 'o zip está vazio',
   TOO_LARGE: 'zip acima de 256 KB', TOO_MANY_FILES: 'mais de 20 arquivos', EXTENSION_NOT_ALLOWED: 'tipo de arquivo não aceito',
   INVALID_PATH: 'caminho não permitido', SYMLINK: 'link simbólico', DUPLICATE_ENTRY: 'arquivo repetido',
   UNCOMPRESSED_TOO_LARGE: 'mais de 1 MB descompactado',
@@ -29,6 +33,7 @@ const errors: Record<string, string> = {
   TOO_MANY_ACTIVE_MATCHES: 'Você já tem 3 partidas em andamento. Termine ou desista de uma em Partidas.',
   INVITE_NOT_FOUND: 'Este convite não existe ou já foi encerrado.',
   DUEL_FULL: 'Este duelo já tem dois jogadores.',
+  DAILY_EXPIRED: 'Este desafio saiu de cartaz. Escolha um dos de hoje.',
   DUEL_WAITING_OPPONENT: 'O adversário ainda não entrou.',
   SUBMISSION_LATE: 'O prazo da rodada já terminou.',
   SUBMISSION_LIMIT: 'Você usou as 10 tentativas desta rodada.',
