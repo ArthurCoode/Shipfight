@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Submission } from '../api/types'
 import { rejectLabel } from '../lib/labels'
+import { shortCommit } from '../lib/repo'
 import CaseList from './CaseList.vue'
 import FeedbackList from './FeedbackList.vue'
 import AppIcon from './ui/AppIcon.vue'
@@ -33,7 +34,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR')
     <TransitionGroup name="list" tag="ol">
       <li v-for="(submission, index) in submissions" :key="submission.id">
         <div class="row between">
-          <span class="small" :class="{ muted: index }">{{ index === 0 ? 'Último envio' : 'Envio' }} às {{ time(submission.receivedAt) }}</span>
+          <span class="small" :class="{ muted: index }">{{ index === 0 ? 'Último envio' : 'Envio' }} às {{ time(submission.receivedAt) }}<template v-if="submission.commit"> · <code :title="submission.commit">{{ shortCommit(submission.commit) }}</code></template></span>
           <span class="tag" :class="badge(submission).tone">
             <AppIcon v-if="badge(submission).busy" name="spinner" class="spin" :size="14" />{{ badge(submission).text }}
           </span>

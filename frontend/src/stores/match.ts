@@ -113,6 +113,16 @@ export const useMatchStore = defineStore('match', () => {
     await refreshPractices()
   }
 
+  /** O servidor busca o último commit do repositório e o trata como um .zip enviado agora. */
+  async function sendRepo(url: string, practice: boolean) {
+    const current = snapshot.value
+    if (!current?.currentRound) {
+      return
+    }
+    await api.post(`/api/matches/${current.id}/rounds/${current.currentRound}/${practice ? 'practice' : 'submissions'}/repo`, { url })
+    await (practice ? refreshPractices() : refreshSubmissions())
+  }
+
   async function finishRound(id: string, round: number) {
     applySnapshot(await api.post<MatchSnapshot>(`/api/matches/${id}/rounds/${round}/finish`))
   }
@@ -131,6 +141,6 @@ export const useMatchStore = defineStore('match', () => {
 
   return {
     snapshot, clock, submissions, practices, connected, error, matchId,
-    refresh, refreshSubmissions, refreshPractices, connect, disconnect, start, abandon, submit, practice, finishRound,
+    refresh, refreshSubmissions, refreshPractices, connect, disconnect, start, abandon, submit, practice, sendRepo, finishRound,
   }
 })

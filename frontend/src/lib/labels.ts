@@ -42,6 +42,7 @@ const errors: Record<string, string> = {
   MATCH_NOT_FINISHED: 'A partida ainda não terminou.',
   MATCH_NOT_FOUND: 'Esta partida não existe ou não é sua.',
   ROUND_FINISHED: 'Você já concluiu esta rodada.',
+  REPO_UNAVAILABLE: 'GitHub ou GitLab não responderam agora. Tente de novo em instantes, ou envie o .zip.',
   INVITE_REQUIRED: 'O cadastro está aberto só para convidados. Informe o código do convite.',
   INVALID_INVITE: 'Convite inválido, vencido ou já usado.',
   INVALID_RESET: 'Este link de redefinição não vale mais. Peça um novo ao organizador.',
@@ -56,7 +57,8 @@ export function explain(error: unknown, fallback = 'Não foi possível falar com
     const reason = rejectLabel[code]
     return reason ? `Envio recusado: ${reason}.` : error.message
   }
-  return errors[error.code] ?? (error.status >= 500 ? fallback : error.message || fallback)
+  const message = error.message ? error.message.charAt(0).toUpperCase() + error.message.slice(1) : ''
+  return errors[error.code] ?? (error.status >= 500 ? fallback : message || fallback)
 }
 
 export interface Outcome { text: string; tone: 'ok' | 'bad' | 'live' | 'mute' }
