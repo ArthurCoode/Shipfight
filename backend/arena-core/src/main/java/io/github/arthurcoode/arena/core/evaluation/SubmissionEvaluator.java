@@ -34,6 +34,17 @@ public final class SubmissionEvaluator {
             String runtime) {
     }
 
+    /** Testes PÚBLICOS das rodadas 1..N: o que o jogador vê. Não entra no placar. */
+    public RoundEvaluation practice(Kit kit, int round, ProgramLauncher launcher) {
+        java.util.List<io.github.arthurcoode.arena.core.testcase.TestCase> cases = new java.util.ArrayList<>();
+        for (int n = 1; n <= round; n++) {
+            cases.addAll(kit.cases(io.github.arthurcoode.arena.core.kit.TestKind.PUBLIC, n));
+        }
+        EvaluationResult result = harness.run(cases, launcher, kit.limits());
+        RoundScore score = new RoundScore(round, kit.round(round).weight(), result.passed(), result.total());
+        return new RoundEvaluation(score, result, kit.version(), kit.hiddenTestsHash(), Harness.VERSION, launcher.describe());
+    }
+
     public RoundEvaluation evaluate(Kit kit, int round, ProgramLauncher launcher) {
         EvaluationResult result = harness.run(kit.hiddenCasesUpTo(round), launcher, kit.limits());
         RoundScore score = new RoundScore(round, kit.round(round).weight(), result.passed(), result.total());

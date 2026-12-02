@@ -48,6 +48,8 @@ arena:
   max-submissions-per-round: 10
   # Só para demonstração (ex.: 60s para gravar um GIF). Vazio = duração do kit.yaml.
   round-duration-override: ${ARENA_ROUND_DURATION_OVERRIDE:}
+  registration:
+    invite-only: ${ARENA_INVITE_ONLY:false}   # beta fechado: cadastro só com convite (deploy/admin.sh)
   rate-limit:
     enabled: true          # limites de requisição e de login (Etapa 7)
   scheduler:

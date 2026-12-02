@@ -52,7 +52,7 @@ public class SubmissionQueries {
                 FROM submissions s
                 LEFT JOIN evaluation_jobs j ON j.submission_id = s.id
                 LEFT JOIN evaluation_results r ON r.job_id = j.id
-                WHERE s.match_id = ? AND s.user_id = ? AND s.round_number = ?
+                WHERE s.match_id = ? AND s.user_id = ? AND s.round_number = ? AND s.status <> 'PRACTICE'
                 ORDER BY s.received_at DESC, s.id DESC
                 """, rs -> {
             long id = rs.getLong("id");
@@ -79,6 +79,39 @@ public class SubmissionQueries {
                     ((Timestamp) row[2]).toInstant(), evaluation));
         });
         return views;
+    }
+
+    /** Um caso público com o diagnóstico completo: o jogador já tem esses testes. */
+    public record PracticeCase(String name, int round, String status, String detail) {
+    }
+
+    public record PracticeView(long id, Instant receivedAt, String status, Integer passed, Integer total,
+                               List<PracticeCase> cases, String stderr, List<FeedbackMessage> feedback) {
+    }
+
+    /** Os testes de prática da rodada, do mais novo ao mais antigo. Só aqui o stderr sai do banco (ADR 0023). */
+    public List<PracticeView> practice(UUID matchId, long userId, int round,
+                                       java.util.function.BiFunction<List<CaseOutcome>, String, List<FeedbackMessage>> explain) {
+        return jdbc.query("""
+                SELECT s.id, s.received_at, j.status AS job_status, r.id AS result_id, r.passed, r.total, r.stderr_excerpt
+                FROM submissions s
+                JOIN evaluation_jobs j ON j.submission_id = s.id
+                LEFT JOIN evaluation_results r ON r.job_id = j.id
+                WHERE s.match_id = ? AND s.user_id = ? AND s.round_number = ? AND s.status = 'PRACTICE'
+                ORDER BY s.received_at DESC, s.id DESC LIMIT 5
+                """, (rs, n) -> {
+            Long resultId = (Long) rs.getObject("result_id");
+            List<PracticeCase> cases = resultId == null ? List.of() : jdbc.query("""
+                    SELECT case_name, case_round, status, detail FROM test_case_results WHERE result_id = ? ORDER BY position
+                    """, (c, i) -> new PracticeCase(c.getString(1), c.getInt(2), c.getString(3), c.getString(4)), resultId);
+            String stderr = rs.getString("stderr_excerpt");
+            String tail = stderr == null || stderr.length() <= 4000 ? stderr : "…" + stderr.substring(stderr.length() - 4000);
+            String status = rs.getString("job_status");
+            return new PracticeView(rs.getLong("id"), rs.getTimestamp("received_at").toInstant(),
+                    "PENDING".equals(status) ? "QUEUED" : status, (Integer) rs.getObject("passed"), (Integer) rs.getObject("total"),
+                    cases, tail, cases.isEmpty() ? List.of() : explain.apply(cases.stream()
+                            .map(c -> new CaseOutcome(c.name(), c.round(), CaseStatus.valueOf(c.status()))).toList(), stderr));
+        }, matchId, userId, round);
     }
 
     private Map<Long, List<CaseView>> cases(java.util.Collection<Long> resultIds) {
