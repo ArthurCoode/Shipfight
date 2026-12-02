@@ -54,8 +54,8 @@ public final class LocalProcessLauncher implements ProgramLauncher {
 
     @Override
     public PlayerProcess start(int maxOutputBytes) {
-        if (!Files.isRegularFile(programDir.resolve("main.py"))) {
-            throw new ArenaException("main.py não encontrado em " + programDir);
+        if (!Files.isRegularFile(programDir.resolve(command.getLast()))) {
+            throw new ArenaException(command.getLast() + " não encontrado em " + programDir);
         }
         ProcessBuilder builder = new ProcessBuilder(command).directory(programDir.toFile());
         builder.environment().putAll(PlayerEnvironment.PYTHON);

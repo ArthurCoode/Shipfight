@@ -5,6 +5,7 @@ import io.github.arthurcoode.arena.core.harness.PlayerEnvironment;
 import io.github.arthurcoode.arena.core.harness.PlayerProcess;
 import io.github.arthurcoode.arena.core.harness.ProgramLauncher;
 import io.github.arthurcoode.arena.core.kit.KitLimits;
+import io.github.arthurcoode.arena.core.kit.Language;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -107,7 +108,7 @@ public final class DockerSandboxLauncher implements ProgramLauncher {
                 "--label", "arena.job=" + jobId,
                 "--label", "arena.worker=" + workerId));
         // Só as variáveis fixas do jogador (ADR 0016), em ordem estável. Nada do ambiente do worker.
-        for (Map.Entry<String, String> variable : new TreeMap<>(PlayerEnvironment.PYTHON).entrySet()) {
+        for (Map.Entry<String, String> variable : new TreeMap<>(PlayerEnvironment.of(entrypoint)).entrySet()) {
             command.add("-e");
             command.add(variable.getKey() + "=" + variable.getValue());
         }
@@ -118,8 +119,8 @@ public final class DockerSandboxLauncher implements ProgramLauncher {
 
     @Override
     public PlayerProcess start(int maxOutputBytes) {
-        if (!Files.isRegularFile(programDir.resolve("main.py"))) {
-            throw new ArenaException("main.py não encontrado em " + programDir);
+        if (!Files.isRegularFile(programDir.resolve(entrypoint.getLast()))) {
+            throw new ArenaException(entrypoint.getLast() + " não encontrado em " + programDir);
         }
         String name = containerName(++attempt);
         try {
@@ -133,7 +134,7 @@ public final class DockerSandboxLauncher implements ProgramLauncher {
 
     @Override
     public Duration bootAllowance() {
-        return BOOT_ALLOWANCE;
+        return entrypoint.getFirst().equals("java") ? Language.JAVA.bootAllowance() : BOOT_ALLOWANCE;
     }
 
     @Override
