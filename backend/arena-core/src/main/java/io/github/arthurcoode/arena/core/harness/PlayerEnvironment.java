@@ -19,6 +19,11 @@ public final class PlayerEnvironment {
             "PYTHONHASHSEED", "0",
             "PYTHONUTF8", "1");
 
+    /** Variáveis do programa pelo comando que o sobe: só o Python precisa delas. */
+    public static Map<String, String> of(java.util.List<String> command) {
+        return !command.isEmpty() && command.getFirst().startsWith("python") ? PYTHON : Map.of();
+    }
+
     private PlayerEnvironment() {
     }
 }

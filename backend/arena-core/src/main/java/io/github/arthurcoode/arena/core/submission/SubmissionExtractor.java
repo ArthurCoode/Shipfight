@@ -1,6 +1,7 @@
 package io.github.arthurcoode.arena.core.submission;
 
 import io.github.arthurcoode.arena.core.kit.KitLimits;
+import io.github.arthurcoode.arena.core.kit.Language;
 import io.github.arthurcoode.arena.core.kit.TreeHash;
 
 import java.io.IOException;
@@ -37,7 +38,12 @@ public final class SubmissionExtractor {
     private record Item(ZipArchive.Entry entry, List<String> parts) {
     }
 
+    /** Kit só de Python: as extensões são as do kit.yaml. */
     public Extracted extract(byte[] zip, KitLimits limits, Path destination) {
+        return extract(zip, limits, Language.PYTHON, destination);
+    }
+
+    public Extracted extract(byte[] zip, KitLimits limits, Language language, Path destination) {
         if (zip.length > limits.maxSubmissionBytes()) {
             throw new SubmissionRejectedException("TOO_LARGE",
                     "zip com " + zip.length + " bytes; limite " + limits.maxSubmissionBytes());
@@ -70,7 +76,7 @@ public final class SubmissionExtractor {
         if (items.isEmpty()) {
             throw new SubmissionRejectedException("EMPTY", "o zip está vazio");
         }
-        items = normalizeRoot(items);
+        items = normalizeRoot(items, language.mainFile());
 
         if (items.size() > limits.maxFiles()) {
             throw new SubmissionRejectedException("TOO_MANY_FILES",
@@ -78,6 +84,7 @@ public final class SubmissionExtractor {
         }
         Set<String> allowed = new HashSet<>();
         limits.allowedExtensions().forEach(ext -> allowed.add(ext.toLowerCase(Locale.ROOT)));
+        allowed.addAll(language.extensions());
         for (Item item : items) {
             if (!allowed.contains(suffix(item.parts().getLast()).toLowerCase(Locale.ROOT))) {
                 String hint = item.parts().contains("__pycache__")
@@ -113,21 +120,21 @@ public final class SubmissionExtractor {
     }
 
     /** main.py na raiz, OU todas as entradas dentro de uma única pasta que contém main.py. */
-    private static List<Item> normalizeRoot(List<Item> items) {
-        if (items.stream().anyMatch(item -> item.parts().equals(List.of("main.py")))) {
+    private static List<Item> normalizeRoot(List<Item> items, String main) {
+        if (items.stream().anyMatch(item -> item.parts().equals(List.of(main)))) {
             return items;
         }
         Set<String> tops = new HashSet<>();
         items.forEach(item -> tops.add(item.parts().getFirst()));
         boolean nested = items.stream().allMatch(item -> item.parts().size() > 1);
-        boolean hasMain = items.stream().anyMatch(item -> item.parts().size() == 2 && item.parts().get(1).equals("main.py"));
+        boolean hasMain = items.stream().anyMatch(item -> item.parts().size() == 2 && item.parts().get(1).equals(main));
         if (tops.size() == 1 && nested && hasMain) {
             return items.stream()
                     .map(item -> new Item(item.entry(), item.parts().subList(1, item.parts().size())))
                     .toList();
         }
         throw new SubmissionRejectedException("MISSING_MAIN",
-                "main.py precisa estar na raiz do zip (ou numa única pasta raiz)");
+                main + " precisa estar na raiz do zip (ou numa única pasta raiz)");
     }
 
     /** Partes do caminho como o PurePosixPath do Python: ignora '' e '.'. */

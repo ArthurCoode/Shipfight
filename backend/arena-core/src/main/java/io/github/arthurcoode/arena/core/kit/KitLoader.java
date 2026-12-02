@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,7 +31,10 @@ public final class KitLoader {
             .build();
 
     private static final List<String> REQUIRED = List.of(
-            "id", "version", "title", "language", "runtime_image", "entrypoint", "limits", "rounds");
+            "id", "version", "title", "limits", "rounds");
+
+    /** Exigidos quando o kit não declara "languages". */
+    private static final List<String> SINGLE_LANGUAGE = List.of("language", "runtime_image", "entrypoint");
 
     private KitLoader() {
     }
@@ -48,23 +53,61 @@ public final class KitLoader {
         if (config == null || !config.isObject()) {
             throw new KitException("kit.yaml inválido: o conteúdo precisa ser um mapa");
         }
-        List<String> missing = REQUIRED.stream().filter(key -> !config.hasNonNull(key)).toList();
+        boolean multi = config.hasNonNull("languages");
+        List<String> missing = (multi ? REQUIRED.stream() : Stream.concat(REQUIRED.stream(), SINGLE_LANGUAGE.stream()))
+                .filter(key -> !config.hasNonNull(key)).toList();
         if (!missing.isEmpty()) {
             throw new KitException("kit.yaml sem os campos: " + String.join(", ", missing));
         }
+
+        List<Language> languages = multi ? languages(config.get("languages"))
+                : List.of(Language.of(text(config, "language", "kit.yaml")));
+        Language first = languages.getFirst();
 
         return new Kit(
                 root,
                 text(config, "id", "kit.yaml"),
                 text(config, "version", "kit.yaml"),
                 text(config, "title", "kit.yaml"),
-                text(config, "language", "kit.yaml"),
-                text(config, "runtime_image", "kit.yaml"),
-                entrypoint(config.get("entrypoint")),
+                first.id(),
+                multi ? first.image() : text(config, "runtime_image", "kit.yaml"),
+                multi ? first.command() : entrypoint(config.get("entrypoint")),
                 limits(config.get("limits")),
                 rounds(config.get("rounds")),
                 hints(root.resolve("hints.yaml")),
-                ranked(config.get("ranked")));
+                ranked(config.get("ranked")),
+                tier(config.get("tier")),
+                day(config.get("day")),
+                config.hasNonNull("summary") ? config.get("summary").asText() : "",
+                languages,
+                multi);
+    }
+
+    private static List<Language> languages(JsonNode node) {
+        if (!node.isArray() || node.isEmpty()) {
+            throw new KitException("kit.yaml: 'languages' precisa ser uma lista não vazia");
+        }
+        List<Language> out = new ArrayList<>();
+        node.forEach(item -> out.add(Language.of(item.asText())));
+        return out.stream().distinct().toList();
+    }
+
+    private static String tier(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (!List.of("JUNIOR", "PLENO", "SENIOR").contains(node.asText())) {
+            throw new KitException("kit.yaml: 'tier' precisa ser JUNIOR, PLENO ou SENIOR");
+        }
+        return node.asText();
+    }
+
+    private static LocalDate day(JsonNode node) {
+        try {
+            return node == null || node.isNull() ? null : LocalDate.parse(node.asText());
+        } catch (DateTimeParseException e) {
+            throw new KitException("kit.yaml: 'day' precisa ser uma data AAAA-MM-DD");
+        }
     }
 
     /** Ausente = treino: esquecer o campo nunca torna competitivo um kit público (ADR 0027). */
