@@ -59,6 +59,9 @@ public class GhostService {
 
     public void seedSynthetic(Kit kit, long kitVersionId) {
         for (Tier tier : Tier.values()) {
+            if (kit.tier() != null && !kit.tier().equals(tier.name())) {
+                continue; // desafio de uma faixa só
+            }
             Integer existing = jdbc.queryForObject(
                     "SELECT count(*) FROM ghost_runs WHERE kit_version_id = ? AND tier = ? AND is_synthetic",
                     Integer.class, kitVersionId, tier.name());

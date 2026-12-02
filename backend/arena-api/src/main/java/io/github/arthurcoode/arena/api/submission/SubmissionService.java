@@ -11,6 +11,7 @@ import io.github.arthurcoode.arena.api.match.MatchRepository;
 import io.github.arthurcoode.arena.api.match.MatchRoundEntity;
 import io.github.arthurcoode.arena.api.match.MatchRoundRepository;
 import io.github.arthurcoode.arena.core.kit.Kit;
+import io.github.arthurcoode.arena.core.kit.Language;
 import io.github.arthurcoode.arena.core.kit.TreeHash;
 import io.github.arthurcoode.arena.core.match.MatchState;
 import io.github.arthurcoode.arena.core.submission.SubmissionExtractor;
@@ -115,7 +116,7 @@ public class SubmissionService {
         }
 
         try {
-            validate(content, kit);
+            validate(content, kit, match.getLanguage());
         } catch (SubmissionRejectedException rejected) {
             submissions.save(new SubmissionEntity(matchId, user.id(), round, SubmissionEntity.Status.REJECTED,
                     rejected.code(), sha256, content, receivedAt));
@@ -135,11 +136,11 @@ public class SubmissionService {
     }
 
     /** Extrai numa pasta temporária só para validar; nada é executado aqui. */
-    private void validate(byte[] content, Kit kit) {
+    private void validate(byte[] content, Kit kit, Language language) {
         Path temp = null;
         try {
             temp = Files.createTempDirectory("arena-validate-");
-            extractor.extract(content, kit.limits(), temp.resolve("submission"));
+            extractor.extract(content, kit.limits(), language, temp.resolve("submission"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } finally {

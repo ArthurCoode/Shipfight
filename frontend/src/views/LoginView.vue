@@ -1,24 +1,29 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError } from '../api/http'
+import AppIcon from '../components/ui/AppIcon.vue'
+import BrandMark from '../components/ui/BrandMark.vue'
+import { explain } from '../lib/labels'
+import { useArenaStore } from '../stores/arena'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
-const router = useRouter()
+const arena = useArenaStore()
 const route = useRoute()
+const router = useRouter()
 
-const mode = ref<'login' | 'register'>('login')
+const mode = ref<'login' | 'register'>(route.query.modo === 'cadastro' ? 'register' : 'login')
 const email = ref('')
 const displayName = ref('')
 const password = ref('')
+const visible = ref(false)
 const loading = ref(false)
 const error = ref<string | null>(null)
+const invited = computed(() => String(route.query.voltar ?? '').startsWith('/convite/'))
 
-const messages: Record<string, string> = {
-  INVALID_CREDENTIALS: 'E-mail ou senha inválidos.',
-  EMAIL_TAKEN: 'Já existe uma conta com este e-mail.',
-  VALIDATION_FAILED: 'Confira os campos: a senha precisa de pelo menos 8 caracteres.',
+function toggle() {
+  mode.value = mode.value === 'login' ? 'register' : 'login'
+  error.value = null
 }
 
 async function submit() {
@@ -30,10 +35,10 @@ async function submit() {
     } else {
       await auth.register(email.value, displayName.value, password.value)
     }
-    const back = typeof route.query.voltar === 'string' ? route.query.voltar : '/'
-    await router.push(back)
+    arena.clear()
+    await router.push(typeof route.query.voltar === 'string' ? route.query.voltar : { name: 'dashboard' })
   } catch (e) {
-    error.value = e instanceof ApiError ? (messages[e.code] ?? e.message) : 'Não foi possível falar com o servidor.'
+    error.value = explain(e)
   } finally {
     loading.value = false
   }
@@ -41,26 +46,64 @@ async function submit() {
 </script>
 
 <template>
-  <section class="panel stack" style="max-width: 420px; margin: 3rem auto">
-    <div>
-      <h1>{{ mode === 'login' ? 'Entrar' : 'Criar conta' }}</h1>
-      <p class="muted small">Duelos curtos de programação, avaliados por testes ocultos num sandbox isolado.</p>
-    </div>
-    <form class="stack" @submit.prevent="submit">
-      <label>E-mail <input v-model="email" type="email" autocomplete="email" required /></label>
-      <label v-if="mode === 'register'">Nome de exibição <input v-model="displayName" maxlength="60" required /></label>
-      <label>
-        Senha
-        <input v-model="password" type="password" minlength="8" required
-               :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" />
-      </label>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button class="primary" type="submit" :disabled="loading">
-        {{ loading ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta e entrar' }}
-      </button>
-    </form>
-    <button type="button" @click="mode = mode === 'login' ? 'register' : 'login'; error = null">
-      {{ mode === 'login' ? 'Ainda não tenho conta' : 'Já tenho conta' }}
-    </button>
-  </section>
+  <div class="auth">
+    <aside>
+      <RouterLink to="/" aria-label="Shipfight, página inicial"><BrandMark /></RouterLink>
+      <p class="line">Três rodadas.<br />Um projeto.<br /><em>O mesmo relógio.</em></p>
+      <svg class="strike" viewBox="0 0 400 500" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+        <path d="M250 0h150L130 500H-20z" fill="#1e2127" /><path d="M330 140h62L196 500h-62z" fill="#ff6b24" />
+      </svg>
+    </aside>
+    <main id="conteudo" tabindex="-1">
+      <div class="box">
+        <RouterLink to="/" class="mobile-brand" aria-label="Shipfight, página inicial"><BrandMark /></RouterLink>
+        <div>
+          <h1>{{ mode === 'login' ? 'Entrar' : 'Criar conta' }}</h1>
+          <p class="muted">{{ invited ? 'Você recebeu um desafio. Entre na sua conta para aceitar.' : mode === 'login' ? 'Continue de onde parou.' : 'Leva menos de um minuto.' }}</p>
+        </div>
+        <form class="stack" :aria-busy="loading" @submit.prevent="submit">
+          <label class="field">E-mail <input v-model="email" class="input" type="email" autocomplete="email" required /></label>
+          <label v-if="mode === 'register'" class="field">Nome de exibição <input v-model="displayName" class="input" maxlength="60" autocomplete="nickname" required /></label>
+          <div class="field">
+            <label for="senha">Senha</label>
+            <span class="secret">
+              <input id="senha" v-model="password" class="input" :type="visible ? 'text' : 'password'" minlength="8" required
+                     :aria-describedby="mode === 'register' ? 'regra' : undefined"
+                     :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" />
+              <button type="button" class="btn quiet sm" :aria-pressed="visible" aria-label="Mostrar senha" @click="visible = !visible">{{ visible ? 'Ocultar' : 'Mostrar' }}</button>
+            </span>
+            <span v-if="mode === 'register'" id="regra" class="muted small">No mínimo 8 caracteres.</span>
+          </div>
+          <p v-if="error" class="alert bad" role="alert"><AppIcon name="alert" /> {{ error }}</p>
+          <button class="btn primary lg block" type="submit" :disabled="loading">
+            <AppIcon v-if="loading" name="spinner" class="spin" />
+            {{ loading ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta e entrar' }}
+          </button>
+        </form>
+        <button type="button" class="btn quiet" @click="toggle">{{ mode === 'login' ? 'Ainda não tenho conta' : 'Já tenho conta' }}</button>
+      </div>
+    </main>
+  </div>
 </template>
+
+<style scoped>
+.auth { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); min-height: 100dvh; }
+aside { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: clamp(2rem, 7vh, 4.5rem); padding: 2rem; background: var(--deep); border-right: 1px solid var(--line); }
+aside > * { position: relative; z-index: 1; }
+aside a { width: fit-content; }
+.strike { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; }
+.line { font: 800 clamp(2rem, 3.6vw, 3.25rem)/1.05 var(--display); letter-spacing: -.04em; color: var(--white); }
+.line em { font-style: normal; color: var(--silver-2); }
+main { display: grid; place-items: center; padding: 2rem var(--gutter); }
+.box { width: min(420px, 100%); display: grid; gap: 1.75rem; }
+.box h1 { margin-bottom: .35rem; }
+.secret { position: relative; display: block; }
+.secret .input { padding-right: 6rem; }
+.secret .btn { position: absolute; right: 2px; top: 2px; min-height: 44px; }
+.mobile-brand { display: none; }
+@media (max-width: 860px) {
+  .auth { grid-template-columns: 1fr; }
+  aside { display: none; }
+  .mobile-brand { display: block; width: fit-content; }
+}
+</style>

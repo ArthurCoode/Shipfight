@@ -7,12 +7,15 @@ Requires=docker.service
 User=arena-worker
 Group=arena-worker
 SupplementaryGroups=docker
-# /etc/shipfight/worker.env (root, 0600): ARENA_DB_PASSWORD e ARENA_KITS_DIR
+# /etc/shipfight/worker.env (root, 0600): ARENA_DB_PASSWORD, ARENA_KITS_DIR e ARENA_DAILY_SECRET.
+# O segredo decide os testes ocultos de cada dia. Gere com: openssl rand -hex 32. Nunca o troque no
+# meio do dia nem o publique.
 EnvironmentFile=/etc/shipfight/worker.env
 Environment=ARENA_DB_URL=jdbc:postgresql://127.0.0.1:5432/arena
 Environment=ARENA_DB_USER=arena
 # Fixo: é por ele que o worker reconhece os containers órfãos depois de uma queda.
 Environment=ARENA_WORKER_ID=worker-1
+Environment=ARENA_DAILY_DIR=/var/lib/shipfight/daily
 Environment=ARENA_WORKSPACE_DIR=/var/lib/shipfight/jobs
 ExecStart=/usr/bin/java -jar /opt/shipfight/arena-worker.jar
 Restart=always

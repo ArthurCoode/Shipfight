@@ -41,14 +41,14 @@ public class MatchController {
         this.bus = bus;
     }
 
-    public record CreateMatchRequest(@NotBlank String kitId, @NotNull Tier tier, @NotNull MatchMode mode) {
+    public record CreateMatchRequest(@NotBlank String kitId, @NotNull Tier tier, @NotNull MatchMode mode, String language) {
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, UUID> create(@AuthenticationPrincipal ArenaUser user, @Valid @RequestBody CreateMatchRequest request,
                                     HttpServletRequest http) {
-        UUID id = service.create(user, request.kitId(), request.tier(), request.mode());
+        UUID id = service.create(user, request.kitId(), request.tier(), request.mode(), request.language());
         AuditLog.record("match_created", user.id(), ClientIp.of(http), "match=" + id + " mode=" + request.mode());
         return Map.of("matchId", id);
     }

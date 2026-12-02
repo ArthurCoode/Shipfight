@@ -1,0 +1,244 @@
+; Júnior: validação, busca, ordenação e contas simples. Um modelo por bloco, separados por "====".
+; @variant = tema (chave=valor; "_" vira espaço). @param = valores sorteáveis.
+@variant op=product item=produto itens=produtos a=Caneta b=Caderno c=Mochila
+@variant op=book item=livro itens=livros a=Duna b=Contato c=Neuromancer
+@variant op=plan item=plano itens=planos a=Basico b=Familia c=Empresa
+@param MAX 30 40 60
+@param TOP 500 1000 5000
+(model "catalogo"
+ (title "Catálogo de {itens}")
+ (summary "Cadastre {itens} com validação, filtre por preço e altere sem corromper dados.")
+ (rounds ("Cadastro" 600) ("Consulta" 600) ("Alteração" 900))
+ (state items (list)) (state next 1)
+ (op 1 "create_{op}" "Cadastra um {item} e o devolve como {\"id\", \"name\", \"price\"}. O id começa em 1 e cresce de 1 em 1."
+  ((name "nome do {item}" "{a}" "{b}" "{c}" "  {a}  " "" "   " null absent (rep "x" {MAX}) (rep "x" (+ {MAX} 1)))
+   (price "preço em centavos" 1 100 250 {TOP} (+ {TOP} 1) 0 -5))
+  (rule "nome_obrigatorio" 1 "Nome ausente, nulo, vazio ou só com espaços: NAME_REQUIRED."
+   (when (blank name) (fail "NAME_REQUIRED")))
+  (rule "nome_longo" 1 "Nome com mais de {MAX} caracteres, contados depois de tirar os espaços das pontas: NAME_TOO_LONG."
+   (when (> (len (trim name)) {MAX}) (fail "NAME_TOO_LONG")))
+  (rule "preco_invalido" 1 "Preço menor que 1 ou maior que {TOP}: INVALID_PRICE."
+   (when (or (< price 1) (> price {TOP})) (fail "INVALID_PRICE")))
+  (let item (map "id" next "name" (trim name) "price" price))
+  (push items item) (set next (+ next 1)) (return item))
+ (op 1 "list_{op}s" "Devolve todos os {itens}, em ordem de id." ((max_price "preço máximo" absent absent 100 250 {TOP}) (sort "ordenação" absent absent "price" "banana"))
+  (rule "ordenacao_invalida" 2 "Se \"sort\" vier com valor diferente de \"price\": INVALID_SORT."
+   (when (and (not (= sort null)) (!= sort "price")) (fail "INVALID_SORT")))
+  (let out items)
+  (rule "preco_maximo" 2 "Com \"max_price\", devolve só os {itens} com preço menor ou igual a ele."
+   (when (int? max_price) (let out (filter i out (<= (get i "price") max_price)))))
+  (rule "ordena_por_preco" 2 "Com sort = \"price\", ordena por preço crescente. Empate: menor id primeiro."
+   (when (= sort "price") (let out (sort i out (get i "price") (get i "id")))))
+  (return out))
+ (op 3 "update_price" "Troca o preço e devolve o {item} atualizado." ((id "id do {item}" 1 2 9) (price "novo preço" 1 300 {TOP} (+ {TOP} 1) 0))
+  (let found (find i items (= (get i "id") id)))
+  (rule "alterar_inexistente" 3 "Id inexistente: NOT_FOUND." (when (= found null) (fail "NOT_FOUND")))
+  (rule "alterar_preco_invalido" 3 "As regras de preço do cadastro valem aqui: INVALID_PRICE."
+   (when (or (< price 1) (> price {TOP})) (fail "INVALID_PRICE")))
+  (put found "price" price) (return found))
+ (op 3 "remove_{op}" "Remove o {item} e devolve {\"removed\": id}. O id removido nunca é reutilizado." ((id "id do {item}" 1 2 9))
+  (rule "remover_inexistente" 3 "Remover id inexistente: NOT_FOUND."
+   (when (= (find i items (= (get i "id") id)) null) (fail "NOT_FOUND")))
+  (set items (filter i items (!= (get i "id") id)))
+  (return (map "removed" id))))
+====
+@variant op=player quem=jogador pontos=pontos a=Ana b=Bia c=Caio
+@variant op=team quem=time pontos=pontos a=Lobos b=Corujas c=Tigres
+@variant op=seller quem=vendedor pontos=vendas a=Davi b=Eva c=Gil
+@param CAP 50 100 200
+(model "placar"
+ (title "Placar por {quem}")
+ (summary "Some {pontos}, monte a classificação com desempate e corrija lançamentos.")
+ (rounds ("Pontuação" 600) ("Classificação" 600) ("Correções" 900))
+ (state scores (map)) (state log (list))
+ (op 1 "add_{op}" "Cadastra um {quem} com 0 {pontos} e devolve {\"name\", \"points\"}." ((name "nome" "{a}" "{b}" "{c}" "" " "))
+  (rule "nome_vazio" 1 "Nome vazio ou só com espaços: NAME_REQUIRED." (when (blank name) (fail "NAME_REQUIRED")))
+  (rule "nome_repetido" 1 "Nome já cadastrado: ALREADY_EXISTS." (when (has scores name) (fail "ALREADY_EXISTS")))
+  (put scores name 0) (return (map "name" name "points" 0)))
+ (op 1 "score" "Soma {pontos} e devolve {\"name\", \"points\"} com o total." ((name "nome" "{a}" "{b}" "Ninguem") (points "quantidade" 1 5 5 10 {CAP} (+ {CAP} 1) 0 -1))
+  (rule "pontuar_inexistente" 1 "Nome não cadastrado: NOT_FOUND." (when (not (has scores name)) (fail "NOT_FOUND")))
+  (rule "pontos_invalidos" 1 "Quantidade menor que 1 ou maior que {CAP}: INVALID_POINTS."
+   (when (or (< points 1) (> points {CAP})) (fail "INVALID_POINTS")))
+  (put scores name (+ (get scores name) points)) (push log (map "name" name "points" points))
+  (return (map "name" name "points" (get scores name))))
+ (op 2 "ranking" "Devolve a lista de {\"name\", \"points\"}, do maior para o menor total." ((top "quantos devolver" absent absent 1 2 0))
+  (rule "top_invalido" 2 "\"top\" menor que 1: INVALID_TOP." (when (and (int? top) (< top 1)) (fail "INVALID_TOP")))
+  (let out (each n (keys scores) (map "name" n "points" (get scores n))))
+  (rule "ordem_do_ranking" 2 "Maior total primeiro. Empate: nome em ordem alfabética."
+   (let out (sort r out (- 0 (get r "points")) (get r "name"))))
+  (rule "limite_do_ranking" 2 "Com \"top\", devolve só os primeiros." (when (int? top) (let out (slice out 0 top))))
+  (return out))
+ (op 2 "total" "Devolve {\"total\"}: a soma de todos." () (return (map "total" (sum n (keys scores) (get scores n)))))
+ (op 3 "undo" "Desfaz o último lançamento de {pontos} e devolve {\"name\", \"points\"} com o total corrigido." ()
+  (rule "nada_para_desfazer" 3 "Sem lançamento para desfazer: NOTHING_TO_UNDO." (when (= (len log) 0) (fail "NOTHING_TO_UNDO")))
+  (let last (nth log (- (len log) 1)))
+  (let name (get last "name"))
+  (set log (slice log 0 (- (len log) 1)))
+  (put scores name (- (get scores name) (get last "points")))
+  (return (map "name" name "points" (get scores name))))
+ (op 3 "rename" "Troca o nome mantendo o total e devolve {\"name\", \"points\"}." ((from "nome atual" "{a}" "{b}" "Ninguem") (to "novo nome" "{b}" "{c}" "Novo" ""))
+  (rule "renomear_inexistente" 3 "Nome atual não cadastrado: NOT_FOUND." (when (not (has scores from)) (fail "NOT_FOUND")))
+  (rule "renomear_vazio" 3 "Novo nome vazio: NAME_REQUIRED." (when (blank to) (fail "NAME_REQUIRED")))
+  (rule "renomear_repetido" 3 "Novo nome já em uso por outro: ALREADY_EXISTS." (when (and (has scores to) (!= from to)) (fail "ALREADY_EXISTS")))
+  (let points (get scores from)) (del scores from) (put scores to points)
+  (rule "renomear_lancamentos" 3 "Os lançamentos antigos passam a ser do novo nome: undo depois de rename funciona."
+   (for e log (when (= (get e "name") from) (put e "name" to))))
+  (return (map "name" to "points" points))))
+====
+@variant op=wallet dono=carteira a=ana b=bia
+@variant op=card dono=cartao a=azul b=verde
+@variant op=account dono=conta a=joao b=rita
+@param MIN 10 50 100
+@param DAY 500 1000 2000
+(model "saldo"
+ (title "Saldo da {dono}")
+ (summary "Deposite, saque com limites e emita um extrato confiável.")
+ (rounds ("Depósitos e saques" 600) ("Extrato" 600) ("Limites" 900))
+ (state balance 0) (state log (list)) (state spent 0) (state locked false)
+ (op 1 "deposit" "Soma ao saldo e devolve {\"balance\"}." ((amount "valor em centavos" 1 100 {MIN} {DAY} 3000 0 -1))
+  (rule "bloqueio_deposito" 3 "Com a {dono} bloqueada: LOCKED, antes de qualquer outra checagem." (when locked (fail "LOCKED")))
+  (rule "deposito_invalido" 1 "Valor menor que 1: INVALID_AMOUNT." (when (< amount 1) (fail "INVALID_AMOUNT")))
+  (set balance (+ balance amount)) (push log (map "type" "deposit" "amount" amount "balance" balance)) (return (map "balance" balance)))
+ (op 1 "withdraw" "Tira do saldo e devolve {\"balance\"}." ((amount "valor em centavos" 1 {MIN} 100 {DAY} (+ {DAY} 1) 400 0 (+ {MIN} -1)))
+  (rule "bloqueio_saque" 3 "Saque com a {dono} bloqueada: LOCKED, antes de qualquer outra checagem." (when locked (fail "LOCKED")))
+  (rule "saque_invalido" 1 "Valor menor que 1: INVALID_AMOUNT." (when (< amount 1) (fail "INVALID_AMOUNT")))
+  (rule "saldo_insuficiente" 1 "Valor maior que o saldo: INSUFFICIENT_FUNDS." (when (> amount balance) (fail "INSUFFICIENT_FUNDS")))
+  (rule "limite_do_dia" 3 "Se a soma dos saques do dia passar de {DAY}: DAILY_LIMIT." (when (> (+ spent amount) {DAY}) (fail "DAILY_LIMIT")))
+  (set balance (- balance amount)) (set spent (+ spent amount))
+  (push log (map "type" "withdraw" "amount" amount "balance" balance)) (return (map "balance" balance)))
+ (op 1 "balance" "Devolve {\"balance\"}." () (return (map "balance" balance)))
+ (op 2 "statement" "Devolve a lista de {\"type\", \"amount\", \"balance\"}, com o saldo logo após cada movimento, do mais antigo ao mais novo." ((type "tipo" absent absent "deposit" "withdraw" "pix") (min_amount "valor mínimo" absent absent {MIN} 100))
+  (rule "tipo_invalido" 2 "\"type\" diferente de \"deposit\" e \"withdraw\": INVALID_TYPE."
+   (when (and (not (= type null)) (not (in type (list "deposit" "withdraw")))) (fail "INVALID_TYPE")))
+  (let out log)
+  (rule "filtro_por_tipo" 2 "Com \"type\", devolve só os movimentos daquele tipo." (when (not (= type null)) (let out (filter e out (= (get e "type") type)))))
+  (rule "filtro_por_valor" 2 "Com \"min_amount\", devolve só os movimentos de valor maior ou igual a ele." (when (int? min_amount) (let out (filter e out (>= (get e "amount") min_amount)))))
+  (return out))
+ (op 2 "summary" "Devolve {\"deposits\", \"withdrawals\"}: a soma de cada tipo." ()
+  (return (map "deposits" (sum e (filter e log (= (get e "type") "deposit")) (get e "amount"))
+               "withdrawals" (sum e (filter e log (= (get e "type") "withdraw")) (get e "amount")))))
+ (op 3 "new_day" "Começa um novo dia: zera a soma de saques do dia e devolve {\"spent\": 0}." () (set spent 0) (return (map "spent" 0)))
+ (op 3 "lock" "Bloqueia ou desbloqueia a {dono} e devolve {\"locked\"}." ((value "true ou false" true false)) (set locked value) (return (map "locked" locked))))
+====
+@variant op=student quem=aluno grupo=turma a=Ana b=Bia c=Caio
+@variant op=candidate quem=candidato grupo=selecao a=Davi b=Eva c=Gil
+@variant op=athlete quem=atleta grupo=equipe a=Hugo b=Iris c=Joel
+@param PASS 60 70
+@param REC 30 40
+(model "notas"
+ (title "Notas por {quem}")
+ (summary "Lance notas, calcule médias com arredondamento definido e classifique a {grupo}.")
+ (rounds ("Lançamento" 600) ("Média" 600) ("Recuperação" 900))
+ (state grades (map)) (state extra (map))
+ (op 1 "add_grade" "Lança uma nota e devolve {\"name\", \"grades\"} com todas as notas, na ordem de lançamento." ((name "nome" "{a}" "{b}" "{c}" "" " ") (grade "nota" 0 {REC} {PASS} 100 101 -1 55 45))
+  (rule "nome_vazio" 1 "Nome vazio ou só com espaços: NAME_REQUIRED." (when (blank name) (fail "NAME_REQUIRED")))
+  (rule "nota_fora_da_faixa" 1 "Nota menor que 0 ou maior que 100: INVALID_GRADE." (when (or (< grade 0) (> grade 100)) (fail "INVALID_GRADE")))
+  (let list (if (has grades name) (get grades name) (list)))
+  (rule "maximo_de_notas" 1 "No máximo 4 notas por {quem}. A quinta: TOO_MANY_GRADES." (when (>= (len list) 4) (fail "TOO_MANY_GRADES")))
+  (push list grade) (put grades name list) (return (map "name" name "grades" list)))
+ (op 1 "get_grades" "Devolve {\"name\", \"grades\"}." ((name "nome" "{a}" "{b}" "Ninguem"))
+  (rule "consultar_inexistente" 1 "Sem nenhuma nota lançada: NOT_FOUND." (when (not (has grades name)) (fail "NOT_FOUND")))
+  (return (map "name" name "grades" (get grades name))))
+ (op 2 "average" "Devolve {\"name\", \"average\"}: a soma dividida pela quantidade." ((name "nome" "{a}" "{b}" "Ninguem"))
+  (rule "media_inexistente" 2 "Média de quem não tem nota: NOT_FOUND." (when (not (has grades name)) (fail "NOT_FOUND")))
+  (let list (get grades name))
+  (return (map "name" name "average" (opt "media_arredondada_para_baixo" 2 "A média é um inteiro, sempre arredondado para baixo."
+   (div (sum g list g) (len list)) (div (+ (sum g list g) (- (len list) 1)) (len list))))))
+ (op 2 "report" "Devolve a lista de {\"name\", \"average\"} de todos." ()
+  (let out (each n (keys grades) (map "name" n "average" (div (sum g (get grades n) g) (len (get grades n))))))
+  (return (opt "ordem_do_relatorio" 2 "O relatório vem da maior média para a menor. Empate: nome em ordem alfabética."
+   (sort r out (- 0 (get r "average")) (get r "name")) (list))))
+ (op 3 "recover" "Registra a nota de recuperação e devolve {\"name\", \"status\"}." ((name "nome" "{a}" "{b}" "Ninguem") (grade "nota" 0 {PASS} 100 55 101))
+  (rule "recuperar_inexistente" 3 "Recuperação de quem não tem nota: NOT_FOUND." (when (not (has grades name)) (fail "NOT_FOUND")))
+  (rule "recuperacao_fora_da_faixa" 3 "Nota de recuperação fora de 0 a 100: INVALID_GRADE." (when (or (< grade 0) (> grade 100)) (fail "INVALID_GRADE")))
+  (let avg (div (sum g (get grades name) g) (len (get grades name))))
+  (rule "sem_direito" 3 "Só recupera quem tem média de {REC} até {PASS}, sem incluir {PASS}. Fora disso: NOT_ELIGIBLE."
+   (when (or (< avg {REC}) (>= avg {PASS})) (fail "NOT_ELIGIBLE")))
+  (put extra name grade) (return (map "name" name "status" (if (>= grade {PASS}) "approved" "failed"))))
+ (op 3 "status" "Devolve {\"name\", \"status\"}: \"approved\", \"recovery\" ou \"failed\"." ((name "nome" "{a}" "{b}" "Ninguem"))
+  (rule "situacao_inexistente" 3 "Situação de quem não tem nota: NOT_FOUND." (when (not (has grades name)) (fail "NOT_FOUND")))
+  (let avg (div (sum g (get grades name) g) (len (get grades name))))
+  (rule "situacao_recuperada" 3 "Quem fez recuperação: \"approved\" com nota de recuperação maior ou igual a {PASS}, senão \"failed\"."
+   (when (has extra name) (return (map "name" name "status" (if (>= (get extra name) {PASS}) "approved" "failed")))))
+  (rule "situacao_aprovado" 3 "Média maior ou igual a {PASS}: \"approved\"." (when (>= avg {PASS}) (return (map "name" name "status" "approved"))))
+  (rule "situacao_recuperacao" 3 "Média de {REC} até {PASS}: \"recovery\"." (when (>= avg {REC}) (return (map "name" name "status" "recovery"))))
+  (return (map "name" name "status" "failed"))))
+====
+@variant lugar=carrinho a=cafe b=leite c=pao
+@variant lugar=pedido a=pizza b=suco c=bolo
+@variant lugar=kit a=lapis b=regua c=cola
+@param QTY 5 10 12
+@param FREE 2000 3000 5000
+(model "carrinho"
+ (title "Regras do {lugar}")
+ (summary "Adicione itens, some corretamente e aplique desconto e frete.")
+ (rounds ("Itens" 600) ("Totais" 600) ("Desconto e frete" 900))
+ (state items (list)) (state coupon null)
+ (op 1 "add" "Coloca um item e devolve a linha {\"sku\", \"price\", \"qty\"}." ((sku "código" "{a}" "{b}" "{c}" "") (price "preço em centavos" 100 250 999 0) (qty "quantidade" 1 2 3 {QTY} (+ {QTY} 1) 0))
+  (rule "codigo_vazio" 1 "Código vazio: SKU_REQUIRED." (when (blank sku) (fail "SKU_REQUIRED")))
+  (rule "preco_invalido" 1 "Preço menor que 1: INVALID_PRICE." (when (< price 1) (fail "INVALID_PRICE")))
+  (rule "quantidade_invalida" 1 "Quantidade menor que 1: INVALID_QTY." (when (< qty 1) (fail "INVALID_QTY")))
+  (let line (find i items (= (get i "sku") sku)))
+  (let had (if (= line null) 0 (get line "qty")))
+  (rule "quantidade_maxima" 1 "A quantidade total do mesmo código não passa de {QTY}: QTY_LIMIT." (when (> (+ had qty) {QTY}) (fail "QTY_LIMIT")))
+  (rule "soma_quantidade" 1 "Código já presente: soma a quantidade, mantém o preço da primeira vez e devolve a mesma linha."
+   (when (not (= line null)) (put line "qty" (+ had qty)) (return line)))
+  (let line (map "sku" sku "price" price "qty" qty)) (push items line) (return line))
+ (op 1 "items" "Devolve as linhas, na ordem em que cada código entrou." () (return items))
+ (op 2 "total" "Devolve {\"items\", \"subtotal\"}: a soma das quantidades e a soma de preço vezes quantidade." ()
+  (return (map "items" (sum i items (get i "qty")) "subtotal" (sum i items (* (get i "price") (get i "qty"))))))
+ (op 2 "remove" "Tira unidades e devolve {\"sku\", \"qty\"} com o que restou." ((sku "código" "{a}" "{b}" "nada") (qty "quantidade" 1 2 9 0))
+  (let line (find i items (= (get i "sku") sku)))
+  (rule "remover_inexistente" 2 "Código que não está no {lugar}: NOT_FOUND." (when (= line null) (fail "NOT_FOUND")))
+  (rule "remover_invalido" 2 "Remover quantidade menor que 1 ou maior que a existente: INVALID_QTY." (when (or (< qty 1) (> qty (get line "qty"))) (fail "INVALID_QTY")))
+  (put line "qty" (- (get line "qty") qty))
+  (rule "linha_zerada_some" 2 "A linha que chega a zero sai da lista." (set items (filter i items (> (get i "qty") 0))))
+  (return (map "sku" sku "qty" (get line "qty"))))
+ (op 3 "coupon" "Guarda um cupom de desconto percentual e devolve {\"percent\"}." ((percent "percentual" 10 15 50 51 0))
+  (rule "cupom_invalido" 3 "Percentual menor que 1 ou maior que 50: INVALID_COUPON." (when (or (< percent 1) (> percent 50)) (fail "INVALID_COUPON")))
+  (rule "um_cupom_so" 3 "Só um cupom por {lugar}: COUPON_USED." (when (not (= coupon null)) (fail "COUPON_USED")))
+  (set coupon percent) (return (map "percent" percent)))
+ (op 3 "checkout" "Devolve {\"subtotal\", \"discount\", \"shipping\", \"total\"}." ()
+  (rule "fechar_vazio" 3 "Sem itens: EMPTY." (when (= (len items) 0) (fail "EMPTY")))
+  (let subtotal (sum i items (* (get i "price") (get i "qty"))))
+  (let discount 0)
+  (rule "desconto_do_cupom" 3 "O desconto é subtotal vezes percentual dividido por 100, arredondado para baixo. Sem cupom, 0."
+   (when (not (= coupon null)) (let discount (div (* subtotal coupon) 100))))
+  (let shipping 990)
+  (rule "frete_gratis" 3 "O frete é 990, mas é 0 quando o subtotal MENOS o desconto é maior ou igual a {FREE}."
+   (when (>= (- subtotal discount) {FREE}) (let shipping 0)))
+  (return (map "subtotal" subtotal "discount" discount "shipping" shipping "total" (+ (- subtotal discount) shipping)))))
+====
+@variant coisa=contato a=Ana b=Bruno c=Anita grupo=grupo
+@variant coisa=cliente a=Carla b=Dora c=Caroline grupo=regiao
+@variant coisa=parceiro a=Elo b=Fábrica c=Elos grupo=setor
+@param MAXTAG 2 3
+(model "agenda"
+ (title "Agenda de {coisa}s")
+ (summary "Guarde {coisa}s sem duplicar, busque por prefixo e organize com etiquetas.")
+ (rounds ("Cadastro" 600) ("Busca" 600) ("Etiquetas" 900))
+ (state all (map))
+ (op 1 "save" "Cadastra um {coisa} pela chave e o devolve como {\"key\", \"name\", \"tags\"}, com tags vazia." ((key "chave única" "k1" "k2" "k3" "K1" "" " ") (name "nome" "Ana Lima" "ana" "Bruno" "Dora" "" null))
+  (rule "chave_obrigatoria" 1 "Chave vazia ou só com espaços: KEY_REQUIRED." (when (blank key) (fail "KEY_REQUIRED")))
+  (rule "nome_obrigatorio" 1 "Nome ausente, nulo ou vazio: NAME_REQUIRED." (when (blank name) (fail "NAME_REQUIRED")))
+  (let k (opt "chave_minuscula" 1 "A chave é guardada em minúsculas: \"K1\" e \"k1\" são a mesma." (lower key) key))
+  (rule "chave_repetida" 1 "Chave já usada: DUPLICATED." (when (has all k) (fail "DUPLICATED")))
+  (put all k (map "key" k "name" name "tags" (list))) (return (get all k)))
+ (op 1 "get" "Devolve o {coisa} da chave." ((key "chave" "k1" "k2" "zz"))
+  (rule "buscar_inexistente" 1 "Chave inexistente: NOT_FOUND." (when (not (has all key)) (fail "NOT_FOUND"))) (return (get all key)))
+ (op 2 "search" "Devolve os {coisa}s cujo nome começa com o prefixo." ((prefix "prefixo" "a" "A" "An" "Bru" "z" ""))
+  (rule "prefixo_vazio" 2 "Prefixo vazio: PREFIX_REQUIRED." (when (= prefix "") (fail "PREFIX_REQUIRED")))
+  (let out (each k (keys all) (get all k)))
+  (rule "busca_sem_caixa" 2 "A busca ignora maiúsculas e minúsculas." (let out (filter c out (starts (lower (get c "name")) (lower prefix)))))
+  (return (opt "ordem_da_busca" 2 "O resultado vem em ordem de nome em minúsculas. Empate: chave." (sort c out (lower (get c "name")) (get c "key")) out)))
+ (op 2 "remove" "Remove e devolve {\"removed\": chave}." ((key "chave" "k1" "k2" "zz"))
+  (rule "remover_inexistente" 2 "Remover chave inexistente: NOT_FOUND." (when (not (has all key)) (fail "NOT_FOUND")))
+  (del all key) (return (map "removed" key)))
+ (op 3 "tag" "Põe uma etiqueta e devolve o {coisa}, com as etiquetas na ordem em que entraram." ((key "chave" "k1" "k2" "zz") (tag "etiqueta" "vip" "novo" "sul" "norte" ""))
+  (rule "etiquetar_inexistente" 3 "Etiquetar chave inexistente: NOT_FOUND." (when (not (has all key)) (fail "NOT_FOUND")))
+  (rule "etiqueta_vazia" 3 "Etiqueta vazia: TAG_REQUIRED." (when (blank tag) (fail "TAG_REQUIRED")))
+  (let c (get all key))
+  (rule "etiqueta_repetida" 3 "Etiqueta repetida não é erro: devolve o {coisa} sem mudar nada." (when (in tag (get c "tags")) (return c)))
+  (rule "limite_de_etiquetas" 3 "No máximo {MAXTAG} etiquetas: TOO_MANY_TAGS." (when (>= (len (get c "tags")) {MAXTAG}) (fail "TOO_MANY_TAGS")))
+  (push (get c "tags") tag) (return c))
+ (op 3 "by_tag" "Devolve as chaves que têm a etiqueta, em ordem alfabética." ((tag "etiqueta" "vip" "novo" "sul")) (return (filter k (keys all) (in tag (get (get all k) "tags"))))))

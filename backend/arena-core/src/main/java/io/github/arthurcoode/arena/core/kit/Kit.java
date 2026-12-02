@@ -5,6 +5,7 @@ import io.github.arthurcoode.arena.core.testcase.TestCaseParser;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,16 +25,25 @@ public record Kit(
         KitLimits limits,
         List<KitRound> rounds,
         Map<String, String> hints,
-        boolean ranked) {
+        boolean ranked,
+        String tier,
+        LocalDate day,
+        String summary,
+        List<Language> languages,
+        boolean multiLanguage) {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     /** @param hints dicas por nome de caso ({@code hints.yaml}, opcional; seção 15)
-     *  @param ranked kit competitivo: os duelos valem rating (ADR 0027) */
+     *  @param ranked kit competitivo: os duelos valem rating (ADR 0027)
+     *  @param tier   faixa do desafio; null = aceita qualquer uma
+     *  @param day    dia do desafio diário; null = permanente (ADR 0030)
+     *  @param multiLanguage starter e referência em subpastas por linguagem */
     public Kit {
         entrypoint = List.copyOf(entrypoint);
         rounds = List.copyOf(rounds);
         hints = Map.copyOf(hints);
+        languages = List.copyOf(languages);
     }
 
     public KitRound round(int number) {
@@ -71,6 +81,23 @@ public record Kit(
 
     public Path starterDir() {
         return root.resolve("starter");
+    }
+
+    public Path referenceDir(Language language) {
+        return multiLanguage ? referenceDir().resolve(language.id()) : referenceDir();
+    }
+
+    public Path starterDir(Language language) {
+        return multiLanguage ? starterDir().resolve(language.id()) : starterDir();
+    }
+
+    /** Kits de uma linguagem só (antes da ADR 0030) declaram a própria imagem e o próprio comando. */
+    public String image(Language language) {
+        return multiLanguage ? language.image() : runtimeImage;
+    }
+
+    public List<String> command(Language language) {
+        return multiLanguage ? language.command() : entrypoint;
     }
 
     public Path specFile(int round) {

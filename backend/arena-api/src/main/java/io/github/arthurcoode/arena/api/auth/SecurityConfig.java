@@ -69,7 +69,7 @@ public class SecurityConfig {
                         // Spring Security barraria o próprio fluxo de eventos.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/kits", "/api/kits/*/starter.zip").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/kits", "/api/kits/daily", "/api/kits/*/starter.zip").permitAll()
                         // Métricas: sem login para o Prometheus coletar, mas numa porta de gestão
                         // separada (8082), que nunca é publicada. Na porta da API elas não existem.
                         .requestMatchers("/actuator/health", "/actuator/prometheus", "/error").permitAll()

@@ -36,6 +36,7 @@ services:
       ARENA_DB_USER: arena
       ARENA_DB_PASSWORD: arena
       ARENA_KITS_DIR: /kits
+      ARENA_DAILY_DIR: /daily
       ARENA_MANAGEMENT_ADDRESS: 0.0.0.0   # métricas na 8082, só dentro da rede do Compose
       # Só para demonstração/GIF: ex. ARENA_ROUND_DURATION_OVERRIDE=60s encurta todas as rodadas.
       ARENA_ROUND_DURATION_OVERRIDE: ${ARENA_ROUND_DURATION_OVERRIDE:-}
@@ -46,6 +47,13 @@ services:
         source: ${ARENA_KITS_DIR:-./kits}
         target: /kits
         read_only: true
+      # Desafios diários: o bot (no worker) escreve, a API só lê (ADR 0030).
+      - type: bind
+        source: ${ARENA_DAILY_DIR:-./daily}
+        target: /daily
+        read_only: true
+        bind:
+          create_host_path: true
     ports:
       - "127.0.0.1:${ARENA_API_PORT:-8080}:8080"
     depends_on:

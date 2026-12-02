@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { FeedbackMessage } from '../api/types'
+import AppIcon, { type IconName } from './ui/AppIcon.vue'
 
 defineProps<{ messages: FeedbackMessage[] }>()
 
-const icons: Record<FeedbackMessage['type'], string> = {
-  ALL_PASSED: '✅', REGRESSION: '↩️', TIMEOUT: '⏱️', INVALID_OUTPUT: '🧾', CRASHED: '💥', RUNNER_ABORTED: '⛔', HINT: '💡',
+const icons: Record<FeedbackMessage['type'], IconName> = {
+  ALL_PASSED: 'check', REGRESSION: 'history', TIMEOUT: 'clock', INVALID_OUTPUT: 'alert', CRASHED: 'x', RUNNER_ABORTED: 'alert', HINT: 'bulb',
 }
 
 /**
@@ -19,7 +20,7 @@ function parts(text: string): { code: boolean; value: string }[] {
 <template>
   <ul v-if="messages.length" class="feedback">
     <li v-for="(message, index) in messages" :key="index" :class="message.type">
-      <span aria-hidden="true">{{ icons[message.type] }}</span>
+      <AppIcon :name="icons[message.type]" :size="17" />
       <span>
         <template v-for="(part, i) in parts(message.text)" :key="i">
           <code v-if="part.code">{{ part.value }}</code>
@@ -31,10 +32,11 @@ function parts(text: string): { code: boolean; value: string }[] {
 </template>
 
 <style scoped>
-.feedback { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
-.feedback li { display: flex; gap: .5rem; align-items: flex-start; padding: .45rem .6rem; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); font-size: .9rem; }
-.feedback li.ALL_PASSED { border-color: #3fb95066; }
-.feedback li.REGRESSION, .feedback li.CRASHED { border-color: #f8514966; }
-.feedback li.TIMEOUT, .feedback li.INVALID_OUTPUT, .feedback li.RUNNER_ABORTED { border-color: #d2992266; }
-.feedback li.HINT { border-color: #4f9cf966; }
+.feedback { display: grid; gap: .6rem; }
+li { display: flex; gap: .65rem; align-items: flex-start; font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.icon { margin-top: .2rem; color: var(--silver-2); }
+.ALL_PASSED .icon { color: var(--ok); }
+.REGRESSION .icon, .CRASHED .icon, .INVALID_OUTPUT .icon, .RUNNER_ABORTED .icon, .TIMEOUT .icon { color: var(--bad); }
+.HINT .icon { color: var(--ember); }
+code { font-size: .84em; color: var(--white); }
 </style>

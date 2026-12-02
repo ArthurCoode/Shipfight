@@ -14,6 +14,7 @@
   <modules>
     <module>arena-core</module>
     <module>arena-sandbox</module>
+    <module>arena-daily</module>
     <module>arena-cli</module>
     <module>arena-schema</module>
     <module>arena-api</module>
@@ -49,6 +50,11 @@
       <dependency>
         <groupId>io.github.arthurcoode.arena</groupId>
         <artifactId>arena-schema</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.arthurcoode.arena</groupId>
+        <artifactId>arena-daily</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

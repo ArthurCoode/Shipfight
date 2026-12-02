@@ -14,6 +14,8 @@ export default defineConfig({
       '/api': { target: apiTarget, changeOrigin: false },
     },
   },
+  // Fonte pequena embutida como data: seria barrada pelo CSP de produção (default-src 'self').
+  build: { assetsInlineLimit: 0 },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.spec.ts'],

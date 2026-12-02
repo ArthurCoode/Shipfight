@@ -1,27 +1,31 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-import { useAuthStore } from './stores/auth'
+import { nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import AppShell from './components/AppShell.vue'
 
-const auth = useAuthStore()
-const router = useRouter()
+const route = useRoute()
+const announced = ref('')
 
-async function logout() {
-  await auth.logout()
-  await router.push({ name: 'login' })
-}
+// Troca de tela: anuncia ao leitor de tela e leva o foco ao conteúdo (menos na primeira carga).
+watch(() => route.name, async (name, previous) => {
+  if (!name || !previous) return
+  await nextTick()
+  announced.value = document.title
+  document.getElementById('conteudo')?.focus({ preventScroll: true })
+})
 </script>
 
 <template>
-  <header class="topbar">
-    <RouterLink to="/" class="brand">⚔ Shipfight</RouterLink>
-    <nav v-if="auth.user">
-      <RouterLink to="/">Jogar</RouterLink>
-      <RouterLink to="/partidas">Histórico</RouterLink>
-      <span class="muted small">{{ auth.user.displayName }}</span>
-      <button class="small" @click="logout">Sair</button>
-    </nav>
-  </header>
-  <main class="container">
-    <RouterView />
-  </main>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <div class="sr-only" aria-live="polite">{{ announced }}</div>
+  <RouterView v-slot="{ Component, route: current }">
+    <template v-if="Component">
+      <component :is="Component" v-if="current.meta.bare" />
+      <AppShell v-else>
+        <Transition name="page" mode="out-in">
+          <component :is="Component" :key="current.path" />
+        </Transition>
+      </AppShell>
+    </template>
+  </RouterView>
 </template>

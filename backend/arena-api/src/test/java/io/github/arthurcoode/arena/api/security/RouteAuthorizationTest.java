@@ -46,6 +46,7 @@ class RouteAuthorizationTest extends ApiTestSupport {
             Map.entry("POST /api/auth/login", Access.PUBLIC),
             Map.entry("GET /api/auth/csrf", Access.PUBLIC),
             Map.entry("GET /api/kits", Access.PUBLIC),
+            Map.entry("GET /api/kits/daily", Access.PUBLIC),
             Map.entry("GET /api/kits/{kitId}/starter.zip", Access.PUBLIC),
             Map.entry("GET /api/me", Access.LOGGED_IN),
             Map.entry("GET /api/me/ratings", Access.LOGGED_IN),
