@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { api } from '../api/http'
-import type { HistoryItem, Kit, Rating } from '../api/types'
+import type { DailyInfo, HistoryItem, Kit, Rating } from '../api/types'
 import { explain } from '../lib/labels'
+import { createServerClock, type ServerClock } from '../lib/serverClock'
 import { isActive, summarize } from '../lib/stats'
 
 /** Por quanto tempo reaproveitar: a API aceita 30 requisições por minuto por usuário. */
@@ -16,15 +17,19 @@ export const useArenaStore = defineStore('arena', () => {
   const kits = ref<Kit[] | null>(null)
   const history = ref<HistoryItem[] | null>(null)
   const ratings = ref<Rating[] | null>(null)
-  const errors = ref<{ kits?: string; history?: string; ratings?: string }>({})
+  const daily = shallowRef<DailyInfo | null>(null)
+  /** Relógio do servidor para a contagem até os próximos desafios (monotônico; ver serverClock.ts). */
+  const dailyClock = shallowRef<ServerClock | null>(null)
+  const errors = ref<{ daily?: string; kits?: string; history?: string; ratings?: string }>({})
   const loadedAt = new Map<string, number>()
 
-  async function load(part: 'kits' | 'history' | 'ratings', force = false) {
-    const target = { kits, history, ratings }[part]
+  async function load(part: 'daily' | 'kits' | 'history' | 'ratings', force = false) {
+    const target = { daily, kits, history, ratings }[part]
     if (!force && target.value && performance.now() - (loadedAt.get(part) ?? -Infinity) < FRESH_MS) return
-    const path = { kits: '/api/kits', history: '/api/matches', ratings: '/api/me/ratings' }[part]
+    const path = { daily: '/api/kits/daily', kits: '/api/kits', history: '/api/matches', ratings: '/api/me/ratings' }[part]
     try {
-      target.value = (await api.get<unknown[]>(path)) as never
+      target.value = (await api.get<unknown>(path)) as never
+      if (daily.value && part === 'daily') dailyClock.value = createServerClock(daily.value.serverTime)
       loadedAt.set(part, performance.now())
       delete errors.value[part]
     } catch (error) {
@@ -32,7 +37,7 @@ export const useArenaStore = defineStore('arena', () => {
     }
   }
 
-  const loadAll = () => Promise.all([load('kits'), load('history'), load('ratings')])
+  const loadAll = () => Promise.all([load('daily'), load('kits'), load('history'), load('ratings')])
 
   /** O histórico mudou (partida criada, cancelada ou terminada): a próxima leitura vai ao servidor. */
   function stale() {
@@ -52,5 +57,5 @@ export const useArenaStore = defineStore('arena', () => {
   const active = computed(() => (history.value ?? []).filter(isActive))
   const hasRanked = computed(() => (kits.value ?? []).some((kit) => kit.ranked))
 
-  return { kits, history, ratings, errors, summary, active, hasRanked, load, loadAll, stale, clear }
+  return { daily, dailyClock, kits, history, ratings, errors, summary, active, hasRanked, load, loadAll, stale, clear }
 })

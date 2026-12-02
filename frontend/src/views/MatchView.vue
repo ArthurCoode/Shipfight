@@ -10,7 +10,7 @@ import VersusTrack, { type VersusState } from '../components/VersusTrack.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import ErrorState from '../components/ui/ErrorState.vue'
-import { explain, points, tierLabel } from '../lib/labels'
+import { explain, points, starterUrl, tierLabel } from '../lib/labels'
 import { renderMarkdown } from '../lib/markdown'
 import { formatRemaining } from '../lib/serverClock'
 import { useServerNow } from '../lib/useServerNow'
@@ -160,7 +160,7 @@ async function upload(file: File) {
     <section v-else-if="match.state === 'CREATED'" class="lobby">
       <header>
         <h1>{{ match.mode === 'DUEL' ? (match.opponent ? 'Adversário na sala' : 'Procurando adversário') : match.ghost ? 'Fantasma escolhido' : 'Pronto para começar' }}</h1>
-        <p class="muted">{{ match.kitTitle }} · {{ tierLabel[match.tier] }} · {{ match.totalRounds }} rodadas</p>
+        <p class="muted">{{ match.kitTitle }} · {{ match.language.label }} · {{ tierLabel[match.tier] }} · {{ match.totalRounds }} rodadas</p>
       </header>
       <div class="panel arena">
         <VersusTrack :state="versus" :me="auth.user?.displayName ?? ''" :rival="match.opponent?.displayName ?? match.ghost?.displayName ?? null"
@@ -179,7 +179,7 @@ async function upload(file: File) {
       <div class="prep">
         <h2>Antes de começar</h2>
         <ol>
-          <li><strong>Baixe o starter.</strong> É o projeto que você vai evoluir. Enviado sem mudanças, ele falha em todos os testes. <a class="link" :href="`/api/kits/${match.kitId}/starter.zip`" download>Baixar starter</a></li>
+          <li><strong>Baixe o starter.</strong> É o projeto que você vai evoluir. Enviado sem mudanças, ele falha em todos os testes. <a class="link" :href="starterUrl(match.kitId, match.language.id)" download>Baixar starter</a></li>
           <li><strong>Leia o enunciado</strong> quando a rodada abrir e implemente no seu editor.</li>
           <li><strong>Compacte e envie o .zip.</strong> Vale o último envio da rodada, avaliado por testes ocultos.</li>
           <li><strong>A próxima rodada abre sozinha</strong> e continua sobre o mesmo código. Quebrar algo anterior custa pontos.</li>
@@ -198,7 +198,7 @@ async function upload(file: File) {
       <header class="hud">
         <div class="title">
           <ol class="steps" :aria-label="`Rodada ${match.currentRound} de ${match.totalRounds}`"><li v-for="n in match.totalRounds" :key="n" :class="{ done: n < (match.currentRound ?? 0), now: n === match.currentRound }" /></ol>
-          <span class="muted small">Rodada {{ match.currentRound }} de {{ match.totalRounds }}</span>
+          <span class="muted small">Rodada {{ match.currentRound }} de {{ match.totalRounds }} · {{ match.language.label }}</span>
           <p class="name">{{ match.round?.title }}</p>
         </div>
         <div class="clock num" :class="{ urgent, idle: match.state === 'ROUND_EVALUATING' }" role="timer" :aria-label="match.state === 'ROUND_EVALUATING' ? 'Avaliando' : `Restam ${remainingLabel}`">
@@ -229,9 +229,9 @@ async function upload(file: File) {
             <div class="panel-head" style="margin: 0"><h2>Enviar solução</h2><span class="small muted num">{{ attempts }} de 10 envios</span></div>
             <UploadDropzone :disabled="!canSubmit || uploading || attempts >= 10" :busy="uploading" @file="upload" />
             <p v-if="uploadError" class="alert bad" role="alert"><AppIcon name="alert" /> {{ uploadError }}</p>
-            <p class="muted small">Altere o starter, compacte só arquivos .py, .md e .txt (sem <code>__pycache__</code>) e envie. Você pode reenviar até o prazo: vale o último.</p>
+            <p class="muted small">Altere o starter, compacte com o <code>{{ match.language.mainFile }}</code> na raiz e envie. Só são aceitos arquivos {{ match.language.extensions.join(', ') }}. Você pode reenviar até o prazo: vale o último.</p>
             <div class="files">
-              <a class="link small" :href="`/api/kits/${match.kitId}/starter.zip`" download>Baixar starter</a>
+              <a class="link small" :href="starterUrl(match.kitId, match.language.id)" download>Baixar starter</a>
               <a class="link small" :href="`/api/matches/${match.id}/rounds/${match.currentRound}/public-tests`" :download="`round-${match.currentRound}.jsonl`">Testes públicos da rodada</a>
             </div>
           </div>

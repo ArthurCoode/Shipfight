@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import type { Tier } from '../api/types'
+import DailyCountdown from '../components/DailyCountdown.vue'
 import MatchRows from '../components/MatchRows.vue'
 import ScoreChart from '../components/ScoreChart.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
@@ -26,6 +28,11 @@ const stats = computed(() => {
     { label: 'Melhor partida', value: points(s.best), note: s.streak > 1 ? `${s.streak} vitórias seguidas` : 'Maior pontuação' },
   ]
 })
+const tier = ref<Tier>('JUNIOR')
+const tiers: Tier[] = ['JUNIOR', 'PLENO', 'SENIOR']
+const challenges = computed(() => (arena.kits ?? []).filter((kit) => kit.tier === null || kit.tier === tier.value)
+  .sort((a, b) => Number(!a.day) - Number(!b.day)))
+const renew = () => Promise.all([arena.load('daily', true), arena.load('kits', true)])
 const minutes = (rounds: { durationSeconds: number }[]) => Math.round(rounds.reduce((sum, r) => sum + r.durationSeconds, 0) / 60)
 </script>
 
@@ -90,15 +97,16 @@ const minutes = (rounds: { durationSeconds: number }[]) => Math.round(rounds.red
       </section>
 
       <section class="panel">
-        <div class="panel-head"><h2>Desafios</h2></div>
+        <div class="panel-head"><h2>Desafios de hoje</h2><DailyCountdown v-if="arena.daily && arena.dailyClock" :info="arena.daily" :clock="arena.dailyClock" @over="renew" /></div>
+        <div class="tiers" role="group" aria-label="Faixa dos desafios"><button v-for="t in tiers" :key="t" type="button" :aria-pressed="tier === t" @click="tier = t">{{ tierLabel[t] }}</button></div>
         <ErrorState v-if="arena.errors.kits" :text="arena.errors.kits" @retry="arena.load('kits', true)" />
         <div v-else-if="!arena.kits" class="skeleton" style="height: 120px" />
         <EmptyState v-else-if="!arena.kits.length" icon="info" title="Nenhum desafio publicado" />
         <ul v-else class="kits">
-          <li v-for="kit in arena.kits" :key="kit.id">
+          <li v-for="kit in challenges" :key="kit.id">
             <RouterLink :to="{ name: 'play', query: { desafio: kit.id } }">
               <strong>{{ kit.title }}</strong>
-              <span class="muted small">{{ languageLabel(kit.language) }} · {{ kit.rounds.length }} rodadas · {{ minutes(kit.rounds) }} min · {{ kit.ranked ? 'competitivo' : 'treino' }}</span>
+              <span class="muted small">{{ kit.day ? `${minutes(kit.rounds)} min · ${kit.languages.length} linguagens` : `Sempre disponível · ${kit.languages.map((l) => l.label).join(', ')}` }}</span>
               <AppIcon name="arrow" />
             </RouterLink>
           </li>
@@ -131,6 +139,7 @@ const minutes = (rounds: { durationSeconds: number }[]) => Math.round(rounds.red
 .kits strong { color: var(--white); transition: color var(--fast); }
 .kits .icon { position: absolute; right: 0; top: 50%; margin-top: -9px; color: var(--silver-2); transition: transform var(--fast) var(--ease), color var(--fast); }
 .kits a:hover .icon { transform: translateX(3px); color: var(--ember); }
+.tiers { display: flex; gap: 1.25rem; margin: -.4rem 0 1rem; border-bottom: 1px solid var(--line); } .tiers button { min-height: 44px; padding: 0; font: 500 .9375rem var(--body); color: var(--silver-2); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; } .tiers button:hover { color: var(--white); } .tiers button[aria-pressed="true"] { color: var(--white); border-color: var(--ember); }
 .last { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 @media (max-width: 1000px) { .grid { grid-template-columns: minmax(0, 1fr); } .stats { grid-template-columns: 1fr 1fr; } .stats > div { padding: 1.1rem 1rem; } .stats > div:nth-child(odd) { border-left: 0; padding-left: 0; } .stats > div:nth-child(n+3) { border-top: 1px solid var(--line); } }
 @media (max-width: 560px) { .page-head .btn { width: 100%; } }
