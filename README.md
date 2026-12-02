@@ -12,7 +12,7 @@
 
 Java 21 · Spring Boot 3.5 · PostgreSQL 16 · Docker + gVisor · Vue 3 · TypeScript · Vite · Pinia
 
-<img src="docs/images/landing.png" alt="Página inicial do Shipfight: título 'Não apenas escreva código. Prove do que você é capaz.' sobre uma prévia de partida com placar, trecho de código e testes ocultos passando" width="900">
+<img src=".github/assets/landing.png" alt="Página inicial do Shipfight: título 'Não apenas escreva código. Prove do que você é capaz.' sobre uma prévia de partida com placar, trecho de código e testes ocultos passando" width="900">
 
 </div>
 
@@ -58,11 +58,10 @@ por convite.
 > [!IMPORTANT]
 > **Projeto de estudo e portfólio, em beta fechado.** O Shipfight ainda não está publicado: é para clonar e rodar.
 > O kit `api-tarefas` é de **treino**, e os testes ocultos dele são públicos de propósito
-> ([ADR 0027](docs/decisions/0027-codigo-aberto-e-kits-competitivos.md)). Kits competitivos, que valem rating, nunca
+> (ADR 0027). Kits competitivos, que valem rating, nunca
 > entram neste repositório.
 
-A especificação completa está em [`ESPEC-ARENA.md`](ESPEC-ARENA.md), e cada decisão técnica tem um ADR em
-[`docs/decisions/`](docs/decisions/).
+A especificação completa está em [`ESPEC-ARENA.md`](ESPEC-ARENA.md).
 
 ## 2. Destaques
 
@@ -83,15 +82,15 @@ A especificação completa está em [`ESPEC-ARENA.md`](ESPEC-ARENA.md), e cada d
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/partida.png" alt="Partida em andamento: cronômetro, placar contra o fantasma, enunciado da rodada e painel para testar ou enviar o último commit do repositório"></td>
-    <td width="50%"><img src="docs/images/saguao.png" alt="Saguão da partida: jogador contra o fantasma e os passos para preparar o repositório antes de começar"></td>
+    <td width="50%"><img src=".github/assets/partida.png" alt="Partida em andamento: cronômetro, placar contra o fantasma, enunciado da rodada e painel para testar ou enviar o último commit do repositório"></td>
+    <td width="50%"><img src=".github/assets/saguao.png" alt="Saguão da partida: jogador contra o fantasma e os passos para preparar o repositório antes de começar"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/jogar.png" alt="Tela de encontrar partida: modalidade, linguagem, faixa e desafios do dia"></td>
-    <td><img src="docs/images/painel.png" alt="Painel com resumo de desempenho, rating, partidas recentes e desafios de hoje"></td>
+    <td><img src=".github/assets/jogar.png" alt="Tela de encontrar partida: modalidade, linguagem, faixa e desafios do dia"></td>
+    <td><img src=".github/assets/painel.png" alt="Painel com resumo de desempenho, rating, partidas recentes e desafios de hoje"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/images/celular.png" alt="Página inicial no celular" width="260"></td>
+    <td colspan="2" align="center"><img src=".github/assets/celular.png" alt="Página inicial no celular" width="260"></td>
   </tr>
 </table>
 
@@ -102,8 +101,7 @@ A especificação completa está em [`ESPEC-ARENA.md`](ESPEC-ARENA.md), e cada d
 - **Partida**: cronômetro do servidor, enunciado, barra do fantasma, "Testar" e "Enviar" pelo repositório ou por .zip, e
   os envios atualizando em tempo real.
 - **Resultado**, **histórico**, **rating**, **conta** (trocar senha, apagar conta) e **relatar problema**.
-- **Marca própria**: azul `#4F9CF9` e laranja `#FF7A1A` sobre `#0E1116`, os dois lados de um duelo
-  ([`docs/brand.md`](docs/brand.md)).
+- **Marca própria**: azul `#4F9CF9` e laranja `#FF7A1A` sobre `#0E1116`, os dois lados de um duelo.
 
 ## 4. Como uma partida acontece
 
@@ -175,7 +173,7 @@ O backend é um projeto Maven com módulos de fronteiras claras:
 | `arena-cli` | `evaluate`, `score` e `validate`, para organizadores e autores de kits |
 | `arena-schema` | Migrações Flyway |
 | `arena-api` | Spring Boot: autenticação, kits, partidas, submissões, envio por repositório, duelo, rating e SSE |
-| `arena-worker` | Consome a fila e avalia no sandbox; roda no host porque controla o Docker ([ADR 0017](docs/decisions/0017-worker-no-host.md)) |
+| `arena-worker` | Consome a fila e avalia no sandbox; roda no host porque controla o Docker (ADR 0017) |
 
 ## 6. Avaliação e sandbox
 
@@ -192,7 +190,7 @@ zerado, cada caso tem um tempo limite, e um programa que trava é reiniciado (at
 
 O sandbox foi atacado de propósito: laço infinito, fork bomb, 2 GB de memória, acesso à rede, segredos do host,
 escrita em `/app`, execução em `/tmp`, busca pelos testes ocultos e escalada de privilégio. Cada flag do `docker run`
-está explicada na [ADR 0022](docs/decisions/0022-sandbox.md). **Sem gVisor, o runner se recusa a rodar**, a não ser
+está explicada na ADR 0022. **Sem gVisor, o runner se recusa a rodar**, a não ser
 com `ARENA_ALLOW_INSECURE_RUNTIME=true`, que só serve para desenvolvimento no Windows ou no macOS.
 
 ## 7. Desafios diários
@@ -200,7 +198,7 @@ com `ARENA_ALLOW_INSECURE_RUNTIME=true`, que só serve para desenvolvimento no W
 Um bot dentro do worker publica **15 desafios por dia** (5 por faixa) em **Python, JavaScript, TypeScript, Java e
 PHP**. Ele garante o dia de hoje e o de amanhã, e só publica o que provou no sandbox: a referência passa em tudo nas
 cinco linguagens, e cada regra tem um teste que reprova quem a esquece
-([ADR 0030](docs/decisions/0030-desafios-diarios-e-linguagens.md)).
+(ADR 0030).
 
 Para criar um modelo novo, acrescente um bloco em `backend/arena-daily/src/main/resources/models/`. O `LibraryTest`
 recusa regras que nenhum teste consiga cobrar.
@@ -209,7 +207,7 @@ recusa regras que nenhum teste consiga cobrar.
 
 Em **Jogar → Duelo 1v1**, o jogador abre uma sala e recebe um link de convite. O adversário entra, os dois clicam em
 **Estou pronto** e a rodada 1 começa para ambos com o mesmo prazo
-([ADR 0028](docs/decisions/0028-duelo-por-convite-e-rating.md)).
+(ADR 0028).
 
 - Durante a rodada, ninguém vê o placar nem os envios do outro. O placar do adversário aparece quando a rodada fecha.
 - Quem desiste perde por W.O. se o outro já tiver um envio válido; senão, a partida é anulada.
@@ -219,7 +217,7 @@ Em **Jogar → Duelo 1v1**, o jogador abre uma sala e recebe um link de convite.
 ## 9. Envio por repositório Git
 
 O jogador trabalha no próprio editor, faz `git push` e clica em **Enviar o último commit**
-([ADR 0032](docs/decisions/0032-envio-por-repositorio.md)).
+(ADR 0032).
 
 - **Só repositórios públicos** do GitHub e do GitLab. Do link saem só o caminho e o ramo; o servidor monta os
   endereços sobre hosts fixos e **nunca acessa o endereço digitado**, o que impede SSRF.
@@ -265,9 +263,8 @@ desafios do dia faltam, a fila demora, o backup envelhece, o disco enche ou cheg
 - **Isolamento entre jogadores:** durante a rodada, nenhuma rota devolve o placar ou os envios do adversário. O
   `RouteAuthorizationTest` passa por todas as rotas.
 - **Testes ocultos nunca saem do servidor.** O starter não os inclui, o stderr só aparece nos testes públicos
-  ([ADR 0023](docs/decisions/0023-stderr-dos-testes-ocultos.md)), e o feedback não conhece o esperado.
-- **Apagar a conta** anonimiza o usuário. Revisão de segurança em [`docs/security-review.md`](docs/security-review.md)
-  e política de divulgação em [`SECURITY.md`](SECURITY.md).
+  (ADR 0023), e o feedback não conhece o esperado.
+- **Apagar a conta** anonimiza o usuário. Política de divulgação em [`SECURITY.md`](SECURITY.md).
 
 ## 12. Stack
 
@@ -419,10 +416,6 @@ código de terceiros.
 ```
 .
 ├── ESPEC-ARENA.md          # especificação completa
-├── docs/
-│   ├── decisions/          # ADRs
-│   ├── images/             # capturas do README
-│   ├── beta.md · pilot.md · brand.md · security-review.md
 ├── backend/                # Maven multi-módulo (Java 21)
 │   ├── arena-core/         # domínio puro
 │   ├── arena-sandbox/      # runner Docker + gVisor e testes de ataque
@@ -443,7 +436,7 @@ código de terceiros.
 
 ## 19. Limitações conhecidas
 
-- **Ainda não publicado.** Faltam o servidor, o domínio e o piloto com devs ([`docs/beta.md`](docs/beta.md)).
+- **Ainda não publicado.** Faltam o servidor, o domínio e o piloto com devs.
 - **Sem kit competitivo publicado**, então o rating ainda não muda em nenhuma partida real.
 - **O repositório precisa ser público** durante a partida. O nome sugerido não é adivinhável, mas quem tiver o link
   vê o código. Para partidas com rating, a ADR 0032 precisa ser revista.
@@ -454,17 +447,17 @@ código de terceiros.
 
 | Etapa | O que entrou |
 |---|---|
-| **0. Validação manual** | Kit `api-tarefas` e avaliador local em Python ([`docs/pilot.md`](docs/pilot.md)) |
-| **1. Núcleo Java e CLI** | `arena-core` + `arena-cli`, pontuação exata ([ADR 0021](docs/decisions/0021-nucleo-java-bibliotecas-e-pontuacao-exata.md)) |
-| **2. Sandbox isolado** | `arena-sandbox` e 11 testes de ataque com gVisor no CI ([ADR 0022](docs/decisions/0022-sandbox.md)) |
-| **3. API, persistência e fila** | `arena-api`, `arena-worker` e Compose ([ADR 0024](docs/decisions/0024-api-persistencia-e-fila.md)) |
-| **4. Partida contra o fantasma** | Agendador, placar, fantasmas, SSE e o frontend Vue ([ADR 0025](docs/decisions/0025-partida-solo-tempo-real-e-frontend.md)) |
-| **5. Feedback e observabilidade** | Feedback por regras, métricas e Grafana ([ADR 0026](docs/decisions/0026-feedback-por-regras-e-observabilidade.md)) |
-| **6. Duelo 1v1** | Convite, início sincronizado, W.O. e Glicko-2 ([ADR 0028](docs/decisions/0028-duelo-por-convite-e-rating.md)) |
-| **7. Endurecimento** | Revisão de segurança, deploy e o nome Shipfight ([ADR 0029](docs/decisions/0029-endurecimento-e-nome.md)) |
-| **Desafios diários** | 15 por dia em 5 linguagens, com bot ([ADR 0030](docs/decisions/0030-desafios-diarios-e-linguagens.md)) |
-| **Beta** | Testar antes de enviar, concluir rodada, convites, conta, relatos e alertas ([ADR 0031](docs/decisions/0031-beta-pratica-conta-e-operacao.md)) |
-| **Envio por repositório** | GitHub e GitLab, com o .zip como segunda opção ([ADR 0032](docs/decisions/0032-envio-por-repositorio.md)) |
+| **0. Validação manual** | Kit `api-tarefas` e avaliador local em Python |
+| **1. Núcleo Java e CLI** | `arena-core` + `arena-cli`, pontuação exata (ADR 0021) |
+| **2. Sandbox isolado** | `arena-sandbox` e 11 testes de ataque com gVisor no CI (ADR 0022) |
+| **3. API, persistência e fila** | `arena-api`, `arena-worker` e Compose (ADR 0024) |
+| **4. Partida contra o fantasma** | Agendador, placar, fantasmas, SSE e o frontend Vue (ADR 0025) |
+| **5. Feedback e observabilidade** | Feedback por regras, métricas e Grafana (ADR 0026) |
+| **6. Duelo 1v1** | Convite, início sincronizado, W.O. e Glicko-2 (ADR 0028) |
+| **7. Endurecimento** | Revisão de segurança, deploy e o nome Shipfight (ADR 0029) |
+| **Desafios diários** | 15 por dia em 5 linguagens, com bot (ADR 0030) |
+| **Beta** | Testar antes de enviar, concluir rodada, convites, conta, relatos e alertas (ADR 0031) |
+| **Envio por repositório** | GitHub e GitLab, com o .zip como segunda opção (ADR 0032) |
 
 ## 21. Licença e contribuição
 
