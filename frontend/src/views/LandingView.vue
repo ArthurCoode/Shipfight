@@ -190,7 +190,7 @@ const minutes = (list: { durationSeconds: number }[]) => Math.round(list.reduce(
       </section>
 
       <section class="cta">
-        <svg viewBox="0 0 1200 520" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M960 0h150L850 520H700z" fill="#e85a17" /><path d="M1140 0h60v300l-110 220H880z" fill="#101114" opacity=".14" /></svg>
+        <svg viewBox="0 0 1200 520" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M960 0h150L850 520H700z" fill="#e85a17" /><path d="M1140 0h60v300l-110 220H880z" fill="#0e1116" opacity=".14" /></svg>
         <div class="wrap"><h2>O cronômetro está parado. Por enquanto.</h2>
           <RouterLink class="btn lg dark" :to="enter">{{ auth.user ? 'Encontrar partida' : 'Criar conta e competir' }} <AppIcon name="arrow" class="go" /></RouterLink></div>
       </section>

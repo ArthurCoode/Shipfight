@@ -56,7 +56,7 @@ async function submit() {
       <RouterLink to="/" aria-label="Shipfight, página inicial"><BrandMark /></RouterLink>
       <p class="line">Três rodadas.<br />Um projeto.<br /><em>O mesmo relógio.</em></p>
       <svg class="strike" viewBox="0 0 400 500" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-        <path d="M250 0h150L130 500H-20z" fill="#1e2127" /><path d="M330 140h62L196 500h-62z" fill="#ff6b24" />
+        <path d="M250 0h150L130 500H-20z" fill="#1e2127" /><path d="M330 140h62L196 500h-62z" fill="#ff7a1a" />
       </svg>
     </aside>
     <main id="conteudo" tabindex="-1">
